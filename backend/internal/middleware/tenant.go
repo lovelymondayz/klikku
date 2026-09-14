@@ -9,6 +9,7 @@ func TenantMiddleware(c *gin.Context) {
 	role, _ := c.Get("role")
 	merchantID, _ := c.Get("merchant_id")
 
+	// Super Admin bypasses tenant isolation
 	if role == "SUPER_ADMIN" {
 		c.Next()
 		return

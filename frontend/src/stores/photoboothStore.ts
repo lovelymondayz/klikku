@@ -15,18 +15,26 @@ export const STEPS = {
   DONE: 'done',
 } as const
 
-export const MOCK_TEMPLATES = [
-  { id: '1', name: 'Classic Strip', photo_count: 4, price: 25000, preview_url: null, layout_config: { output_width: 1200, output_height: 1800 } },
-  { id: '2', name: 'Polaroid', photo_count: 1, price: 15000, preview_url: null, layout_config: { output_width: 1200, output_height: 1800 } },
-  { id: '3', name: 'Best Friends', photo_count: 3, price: 20000, preview_url: null, layout_config: { output_width: 1200, output_height: 1800 } },
-  { id: '4', name: 'Summer Vibes', photo_count: 4, price: 30000, preview_url: null, layout_config: { output_width: 1200, output_height: 1800 } },
-]
+export interface Template {
+  id: string
+  name: string
+  photo_count: number
+  price: number
+  preview_url: string | null
+  layout_config: { output_width: number; output_height: number }
+}
 
 interface PhotoboothStore {
   currentStep: string
   sessionID: string | null
-  merchantData: any
-  selectedTemplate: any
+  merchantData: {
+    business_name: string
+    logo_url: string | null
+    primary_color: string
+    welcome_message: string
+  } | null
+  selectedTemplate: Template | null
+  templates: Template[]
   capturedPhotos: string[]
   finalImageURL: string | null
   email: string
@@ -42,7 +50,7 @@ interface PhotoboothStore {
   // Actions
   setStep: (step: string) => void
   setMerchantData: (data: any) => void
-  selectTemplate: (template: any) => void
+  selectTemplate: (template: Template) => void
   addPhoto: (photo: string) => void
   setEmail: (email: string) => void
   reset: () => void
@@ -55,6 +63,7 @@ interface PhotoboothStore {
   
   // API calls
   fetchAttractData: (deviceToken: string) => Promise<void>
+  fetchTemplates: () => Promise<void>
   createSession: (deviceToken?: string) => Promise<void>
   capturePhotos: () => Promise<void>
   finalizeSession: () => Promise<void>
@@ -67,6 +76,7 @@ export const usePhotoboothStore = create<PhotoboothStore>((set, get) => ({
   sessionID: null,
   merchantData: null,
   selectedTemplate: null,
+  templates: [],
   capturedPhotos: [],
   finalImageURL: null,
   email: '',
@@ -109,7 +119,7 @@ export const usePhotoboothStore = create<PhotoboothStore>((set, get) => ({
   fetchAttractData: async (deviceToken) => {
     set({ loading: true, isLoading: true, error: null })
     try {
-      const { data } = await api.get(`/devices/${deviceToken}/attract`)
+      const { data } = await api.get(`/device/${deviceToken}/attract`)
       set({ merchantData: data, loading: false, isLoading: false })
     } catch (err: any) {
       set({
@@ -125,10 +135,21 @@ export const usePhotoboothStore = create<PhotoboothStore>((set, get) => ({
     }
   },
 
+  fetchTemplates: async () => {
+    try {
+      const { data } = await api.get('/templates')
+      if (data.success && Array.isArray(data.data)) {
+        set({ templates: data.data })
+      }
+    } catch (err: any) {
+      console.error('Failed to fetch templates:', err)
+    }
+  },
+
   createSession: async (deviceToken) => {
     set({ loading: true, isLoading: true, error: null })
     try {
-      const { data } = await api.post(`/devices/${deviceToken}/session`)
+      const { data } = await api.post(`/device/${deviceToken}/session`)
       set({ sessionID: data.session_id, loading: false, isLoading: false })
     } catch (err: any) {
       set({ error: err.response?.data?.error || 'Failed to create session', loading: false, isLoading: false })
@@ -143,7 +164,6 @@ export const usePhotoboothStore = create<PhotoboothStore>((set, get) => ({
     try {
       const formData = new FormData()
       capturedPhotos.forEach((photo, i) => {
-        // Convert data URL to Blob if needed
         if (photo.startsWith('data:')) {
           const arr = photo.split(',')
           const mimeMatch = arr[0].match(/:(.*?);/)

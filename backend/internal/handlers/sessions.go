@@ -18,11 +18,17 @@ import (
 
 func getMerchantID(c *gin.Context) string {
 	role, _ := c.Get("role")
-	if role == "SUPER_ADMIN" {
-		return c.Query("merchant_id")
-	}
 	merchantID, _ := c.Get("merchant_id")
-	if merchantID == nil {
+	
+	if role == "SUPER_ADMIN" {
+		// Super admin can use query param or their own merchant_id
+		queryID := c.Query("merchant_id")
+		if queryID != "" {
+			return queryID
+		}
+	}
+	
+	if merchantID == nil || merchantID.(string) == "" {
 		return ""
 	}
 	return merchantID.(string)

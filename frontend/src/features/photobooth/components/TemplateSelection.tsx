@@ -1,6 +1,6 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { usePhotoboothStore, STEPS, MOCK_TEMPLATES } from '../../../stores/photoboothStore'
+import { usePhotoboothStore, STEPS, Template } from '../../../stores/photoboothStore'
 import { ArrowLeft, Camera, Image, Grid3X3, Columns, LayoutGrid } from 'lucide-react'
 
 const LAYOUT_ICONS: Record<string, React.ReactNode> = {
@@ -11,9 +11,13 @@ const LAYOUT_ICONS: Record<string, React.ReactNode> = {
 }
 
 export default function TemplateSelection() {
-  const { setStep, selectTemplate, selectedTemplate } = usePhotoboothStore()
+  const { setStep, selectTemplate, selectedTemplate, templates, fetchTemplates } = usePhotoboothStore()
 
-  const handleSelect = (template: typeof MOCK_TEMPLATES[0]) => {
+  useEffect(() => {
+    fetchTemplates()
+  }, [fetchTemplates])
+
+  const handleSelect = (template: Template) => {
     selectTemplate(template)
   }
 
@@ -59,61 +63,68 @@ export default function TemplateSelection() {
 
         {/* Template Grid */}
         <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 content-center">
-          {MOCK_TEMPLATES.map((template, index) => (
-            <motion.button
-              key={template.id}
-              onClick={() => handleSelect(template)}
-              className={`relative flex flex-col items-center justify-center p-6 rounded-lg border-4 transition-colors duration-base min-h-[200px] ${
-                selectedTemplate?.id === template.id
-                  ? 'border-primary bg-surface shadow-xl shadow-primary/20'
-                  : 'border-transparent bg-surface/80 shadow-md hover:shadow-xl'
-              }`}
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1, duration: 0.4 }}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-            >
-              {/* Selected indicator */}
-              {selectedTemplate?.id === template.id && (
-                <motion.div
-                  className="absolute -top-2 -right-2 w-8 h-8 bg-primary rounded-full flex items-center justify-center"
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 500 }}
-                >
-                  <span className="text-text text-lg">✓</span>
-                </motion.div>
-              )}
+          {templates.length === 0 ? (
+            <div className="col-span-full text-center text-text-muted">
+              <Camera size={48} className="mx-auto mb-4 opacity-50" />
+              <p>No templates available. Create one in the dashboard.</p>
+            </div>
+          ) : (
+            templates.map((template, index) => (
+              <motion.button
+                key={template.id}
+                onClick={() => handleSelect(template)}
+                className={`relative flex flex-col items-center justify-center p-6 rounded-lg border-4 transition-colors duration-base min-h-[200px] ${
+                  selectedTemplate?.id === template.id
+                    ? 'border-primary bg-surface shadow-xl shadow-primary/20'
+                    : 'border-transparent bg-surface/80 shadow-md hover:shadow-xl'
+                }`}
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1, duration: 0.4 }}
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+              >
+                {/* Selected indicator */}
+                {selectedTemplate?.id === template.id && (
+                  <motion.div
+                    className="absolute -top-2 -right-2 w-8 h-8 bg-primary rounded-full flex items-center justify-center"
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 500 }}
+                  >
+                    <span className="text-white text-lg">✓</span>
+                  </motion.div>
+                )}
 
-              {/* Layout icon */}
-              <div className={`mb-4 p-4 rounded-lg ${
-                selectedTemplate?.id === template.id
-                  ? 'bg-primary/10 text-primary'
-                  : 'bg-surface-alt text-text-muted'
-              }`}>
-                {LAYOUT_ICONS[template.layout_config?.output_width > 1000 ? 'strip' : 'square'] || <Camera size={32} />}
-              </div>
+                {/* Layout icon */}
+                <div className={`mb-4 p-4 rounded-lg ${
+                  selectedTemplate?.id === template.id
+                    ? 'bg-primary/10 text-primary'
+                    : 'bg-surface-alt text-text-muted'
+                }`}>
+                  {LAYOUT_ICONS[template.layout_config?.output_width > 1000 ? 'strip' : 'square'] || <Camera size={32} />}
+                </div>
 
-              {/* Template name */}
-              <h3 className="text-lg font-bold text-text mb-1">
-                {template.name}
-              </h3>
+                {/* Template name */}
+                <h3 className="text-lg font-bold text-text mb-1">
+                  {template.name}
+                </h3>
 
-              {/* Photo count */}
-              <div className="flex items-center gap-1 text-sm font-semibold text-primary">
-                <Camera size={14} />
-                <span>{template.photo_count} photos</span>
-              </div>
+                {/* Photo count */}
+                <div className="flex items-center gap-1 text-sm font-semibold text-primary">
+                  <Camera size={14} />
+                  <span>{template.photo_count} photos</span>
+                </div>
 
-              {/* Price */}
-              <div className="mt-2 px-4 py-1 bg-accent/20 rounded-full">
-                <span className="text-sm font-bold text-text">
-                  Rp {template.price.toLocaleString()}
-                </span>
-              </div>
-            </motion.button>
-          ))}
+                {/* Price */}
+                <div className="mt-2 px-4 py-1 bg-accent/20 rounded-full">
+                  <span className="text-sm font-bold text-text">
+                    Rp {template.price.toLocaleString()}
+                  </span>
+                </div>
+              </motion.button>
+            ))
+          )}
         </div>
 
         {/* Bottom CTA */}
@@ -122,7 +133,7 @@ export default function TemplateSelection() {
           disabled={!selectedTemplate}
           className={`mt-6 w-full py-5 rounded-lg text-xl font-bold shadow-md transition-colors duration-base ${
             selectedTemplate
-              ? 'bg-primary text-text active:scale-95'
+              ? 'bg-primary text-white active:scale-95'
               : 'bg-border text-text-subtle cursor-not-allowed'
           }`}
           whileHover={selectedTemplate ? { scale: 1.02 } : {}}

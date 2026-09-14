@@ -34,9 +34,7 @@ func Setup(app *gin.Engine, db *pgxpool.Pool, store storage.Storage, cfg *config
 
 	// Protected routes
 	auth := api.Group("/")
-	auth.Use(func(c *gin.Context) {
-		middleware.AuthMiddleware(c)
-	})
+	auth.Use(middleware.AuthMiddleware(cfg))
 	auth.GET("/auth/me", handlers.GetCurrentUser(db))
 
 	// Merchant-scoped routes

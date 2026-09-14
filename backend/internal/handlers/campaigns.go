@@ -13,8 +13,8 @@ import (
 type CreateCampaignRequest struct {
 	Name            string                 `json:"name" binding:"required"`
 	Description     string                 `json:"description"`
-	StartDate       time.Time              `json:"start_date" binding:"required"`
-	EndDate         time.Time              `json:"end_date" binding:"required"`
+	StartDate       *time.Time             `json:"start_date"`
+	EndDate         *time.Time             `json:"end_date"`
 	Status          string                 `json:"status"`
 	PromotionConfig map[string]interface{} `json:"promotion_config"`
 }
@@ -29,6 +29,13 @@ type CreateTemplateRequest struct {
 	PhotoCount   int                    `json:"photo_count"`
 	Price        float64                `json:"price"`
 	Active       bool                   `json:"active"`
+}
+
+func getDefaultStatus(status string) string {
+	if status == "" {
+		return "draft"
+	}
+	return status
 }
 
 func ListCampaigns(db *pgxpool.Pool) gin.HandlerFunc {
@@ -93,11 +100,23 @@ func CreateCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 			promotionConfig = make(map[string]interface{})
 		}
 
+		status := getDefaultStatus(req.Status)
+
 		var id string
+		
+		// Handle optional dates
+		var startDate, endDate *time.Time
+		if req.StartDate != nil {
+			startDate = req.StartDate
+		}
+		if req.EndDate != nil {
+			endDate = req.EndDate
+		}
+		
 		err := db.QueryRow(context.Background(),
 			`INSERT INTO campaigns (merchant_id, name, description, start_date, end_date, status, promotion_config) 
 			 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-			merchantID, req.Name, req.Description, req.StartDate, req.EndDate, req.Status, promotionConfig).Scan(&id)
+			merchantID, req.Name, req.Description, startDate, endDate, status, promotionConfig).Scan(&id)
 		if err != nil {
 			utils.Error(c, 500, "failed to create campaign")
 			return
@@ -288,12 +307,19 @@ func CreateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		var id string
+		
+		// Handle campaign_id - empty string means NULL
+		var campaignID *string
+		if req.CampaignID != "" {
+			campaignID = &req.CampaignID
+		}
+
 		err := db.QueryRow(context.Background(),
 			`INSERT INTO templates (merchant_id, campaign_id, name, layout_config, overlay_url, output_width, output_height, photo_count, price, active) 
 			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-			merchantID, req.CampaignID, req.Name, layoutConfig, req.OverlayURL, outputWidth, outputHeight, photoCount, req.Price, req.Active).Scan(&id)
+			merchantID, campaignID, req.Name, layoutConfig, req.OverlayURL, outputWidth, outputHeight, photoCount, req.Price, req.Active).Scan(&id)
 		if err != nil {
-			utils.Error(c, 500, "failed to create template")
+			utils.Error(c, 500, "failed to create template: "+err.Error())
 			return
 		}
 
