@@ -32,7 +32,7 @@ type Config struct {
 	SuperAdminPassword string
 }
 
-func Load() *Config {
+func Load() (*Config, error) {
 	cfg := &Config{
 		AppPort:     getEnv("APP_PORT", "8083"),
 		AppEnv:      getEnv("APP_ENV", "production"),
@@ -51,7 +51,7 @@ func Load() *Config {
 		BrevoSenderEmail: getEnv("BREVO_SENDER_EMAIL", "no-reply@klikku.arjism.com"),
 
 		ImmichAPIKey:  os.Getenv("IMMICH_API_KEY"),
-		ImmichBaseURL: getEnv("IMMICH_BASE_URL", "http://immich:8080"),
+		ImmichBaseURL: getEnv("IMMICH_BASE_URL", "https://storage.arjism.com"),
 
 		FrontendURL:   getEnv("FRONTEND_URL", "https://klikku.arjism.com"),
 		SuperAdminEmail: getEnv("SUPER_ADMIN_EMAIL", "admin@klikku.arjism.com"),
@@ -59,11 +59,11 @@ func Load() *Config {
 	}
 
 	if cfg.JWTSecret == "" {
-		panic("JWT_SECRET environment variable is required")
+		return nil, fmt.Errorf("JWT_SECRET environment variable is required")
 	}
 
 	if cfg.AppEnv == "production" && cfg.SuperAdminPassword == "" {
-		panic("SUPER_ADMIN_PASSWORD environment variable is required in production")
+		return nil, fmt.Errorf("SUPER_ADMIN_PASSWORD environment variable is required in production")
 	}
 
 	if cfg.SuperAdminPassword == "" {
@@ -71,7 +71,7 @@ func Load() *Config {
 		fmt.Println("⚠️  WARNING: Using default super admin password. Set SUPER_ADMIN_PASSWORD env var!")
 	}
 
-	return cfg
+	return cfg, nil
 }
 
 func getEnv(key, fallback string) string {

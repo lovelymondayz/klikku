@@ -25,13 +25,13 @@ import AdminSessionsPage from '../features/admin/AdminSessionsPage'
 import AdminAnalyticsPage from '../features/admin/AdminAnalyticsPage'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthStore((s: any) => s.token)
+  const token = useAuthStore((s) => s.token)
   if (!token) return <Navigate to="/login" replace />
   return <>{children}</>
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
-  const role = useAuthStore((s: any) => s.role)
+  const role = useAuthStore((s) => s.role)
   if (role !== 'SUPER_ADMIN') return <Navigate to="/dashboard" replace />
   return <>{children}</>
 }
