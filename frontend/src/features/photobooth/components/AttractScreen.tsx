@@ -26,18 +26,8 @@ export default function AttractScreen() {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.5 }}
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary-hover to-primary-active" />
+      <div className="absolute inset-0 bg-primary" />
 
-      <motion.div
-        className="absolute -top-20 -left-20 w-80 h-80 rounded-full bg-accent/20 blur-3xl"
-        animate={{ x: [0, 60, 0], y: [0, 40, 0], scale: [1, 1.2, 1] }}
-        transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      <motion.div
-        className="absolute -bottom-20 -right-20 w-96 h-96 rounded-full bg-secondary/20 blur-3xl"
-        animate={{ x: [0, -50, 0], y: [0, -30, 0], scale: [1, 1.3, 1] }}
-        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
-      />
 
       <div className="relative z-10 flex flex-col items-center justify-center h-full px-8 text-text">
         <AnimatePresence>
@@ -54,7 +44,7 @@ export default function AttractScreen() {
         </AnimatePresence>
 
         <motion.h1
-          className="text-5xl md:text-7xl font-bold mb-4 text-center drop-shadow-md"
+          className="text-5xl md:text-7xl font-semibold mb-4 text-center"
           initial={{ y: 30, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.4, duration: 0.6 }}
@@ -72,7 +62,7 @@ export default function AttractScreen() {
         </motion.p>
 
         <motion.button
-          className="relative px-16 py-6 bg-surface text-primary font-bold text-2xl md:text-3xl rounded-full shadow-md active:scale-95 transition-transform"
+          className="relative px-16 py-6 bg-surface text-primary-active font-semibold text-2xl md:text-3xl rounded-full shadow-md active:scale-95 transition-transform"
           initial={{ y: 40, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.8, duration: 0.5 }}

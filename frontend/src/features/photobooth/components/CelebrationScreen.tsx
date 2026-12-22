@@ -25,7 +25,7 @@ export default function CelebrationScreen() {
   }, [setStep])
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-subtle via-surface-alt to-info-subtle overflow-hidden relative">
+    <div className="min-h-screen flex items-center justify-center bg-primary-subtle overflow-hidden relative">
       {/* Celebration particles */}
       {particles.map((p) => (
         <motion.div
@@ -62,9 +62,9 @@ export default function CelebrationScreen() {
           animate={{ rotate: [0, 10, -10, 0] }}
           transition={{ duration: 0.5, delay: 0.5 }}
         >
-          <PartyPopper size={80} className="mx-auto text-primary mb-6" />
+          <PartyPopper size={80} className="mx-auto text-primary-active mb-6" />
         </motion.div>
-        <h1 className="text-5xl font-bold mb-4">Congratulations! 🎉</h1>
+        <h1 className="text-5xl font-semibold mb-4">Congratulations!</h1>
         <p className="text-xl text-text-muted mb-8">Your photos are being processed</p>
         <div className="flex justify-center gap-4">
           {[...Array(5)].map((_, i) => (

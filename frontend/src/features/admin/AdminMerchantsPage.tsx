@@ -43,7 +43,7 @@ export default function AdminMerchantsPage() {
   return (
     <div>
       <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Merchants</h1>
+        <h1 className="text-3xl font-semibold">Merchants</h1>
         <button onClick={() => setShowForm(true)} className="bg-primary text-text px-4 py-2 rounded-md flex items-center gap-2">
           <Plus size={20} /> Add Merchant
         </button>
@@ -75,10 +75,10 @@ export default function AdminMerchantsPage() {
                 <p className="text-sm text-text-subtle">{m.slug}</p>
               </div>
               <div className="flex items-center gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${m.subscription_status === 'active' ? 'bg-green-900 text-green-300' : 'bg-red-900 text-red-300'}`}>
+                <span className={`px-3 py-1 rounded-full text-xs font-medium ${m.subscription_status === 'active' ? 'bg-success-subtle text-text' : 'bg-danger-subtle text-text'}`}>
                   {m.subscription_status}
                 </span>
-                <button onClick={() => handleDelete(m.id)} className="p-2 text-red-400 hover:bg-red-900/30 rounded-lg">
+                <button onClick={() => handleDelete(m.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
                   <Trash2 size={18} />
                 </button>
               </div>

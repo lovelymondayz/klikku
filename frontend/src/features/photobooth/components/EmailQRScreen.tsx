@@ -28,15 +28,13 @@ export default function EmailQRScreen() {
 
   return (
     <motion.div
-      className="relative w-full h-full overflow-hidden bg-gradient-to-br from-bg via-surface to-primary-subtle"
+      className="relative w-full h-full overflow-hidden bg-bg"
       initial={{ opacity: 0, x: 100 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -100 }}
       transition={{ duration: 0.5 }}
     >
       {/* Background decoration */}
-      <div className="absolute top-0 right-0 w-72 h-72 bg-gradient-to-bl from-primary-subtle rounded-full -translate-y-1/2 translate-x-1/2" />
-      <div className="absolute bottom-0 left-0 w-56 h-56 bg-gradient-to-tr from-primary-subtle rounded-full translate-y-1/2 -translate-x-1/2" />
 
       <div className="relative z-10 flex flex-col h-full p-6 md:p-10">
         {/* Header */}
@@ -49,7 +47,7 @@ export default function EmailQRScreen() {
           >
             <CheckCircle size={40} className="text-text" />
           </motion.div>
-          <h1 className="text-3xl md:text-4xl font-bold text-text mb-2">
+          <h1 className="text-3xl md:text-4xl font-semibold text-text mb-2">
             Get Your Photos!
           </h1>
           <p className="text-text-muted text-lg">
@@ -69,9 +67,9 @@ export default function EmailQRScreen() {
             <div className="bg-surface rounded-lg shadow-xl p-6 border border-border">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Mail size={20} className="text-primary" />
+                  <Mail size={20} className="text-primary-active" />
                 </div>
-                <h2 className="text-xl font-bold text-text">Email Delivery</h2>
+                <h2 className="text-xl font-semibold text-text">Email Delivery</h2>
               </div>
 
               {!isEmailSent ? (
@@ -89,7 +87,7 @@ export default function EmailQRScreen() {
                   <motion.button
                     onClick={handleEmailSubmit}
                     disabled={!localEmail || !localEmail.includes('@')}
-                    className="w-full py-4 rounded-lg bg-primary text-text font-bold text-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-transform"
+                    className="w-full py-4 rounded-lg bg-primary text-text font-semibold text-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-transform"
                     whileTap={{ scale: 0.98 }}
                   >
                     <span className="flex items-center justify-center gap-2">
@@ -133,10 +131,10 @@ export default function EmailQRScreen() {
           >
             <div className="bg-surface rounded-lg shadow-xl p-6 border border-border text-center">
               <div className="flex items-center justify-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center">
-                  <QrCode size={20} className="text-secondary" />
+                <div className="w-10 h-10 rounded-full bg-primary-subtle flex items-center justify-center">
+                  <QrCode size={20} className="text-text" />
                 </div>
-                <h2 className="text-xl font-bold text-text">Scan to Download</h2>
+                <h2 className="text-xl font-semibold text-text">Scan to Download</h2>
               </div>
 
               <div className="w-48 h-48 mx-auto mb-4 p-4 bg-bg rounded-lg border-2 border-dashed border-border flex items-center justify-center">
@@ -173,10 +171,10 @@ export default function EmailQRScreen() {
           </motion.button>
           <motion.button
             onClick={handleContinue}
-            className="flex-1 py-4 rounded-lg bg-primary text-text font-bold text-lg shadow-md flex items-center justify-center gap-2 active:scale-95 transition-transform"
+            className="flex-1 py-4 rounded-lg bg-primary text-text font-semibold text-lg shadow-md flex items-center justify-center gap-2 active:scale-95 transition-transform"
             whileTap={{ scale: 0.95 }}
           >
-            Continue ✨
+            Continue
           </motion.button>
         </motion.div>
       </div>

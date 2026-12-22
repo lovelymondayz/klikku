@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
-import { ArrowLeft, Download, RefreshCw, Mail, Printer, Trash2, CheckCircle, Clock, AlertCircle } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Camera, CheckCircle, Clock, Download, Image, Mail, Printer, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from '../../lib/toast'
 
 interface Session {
@@ -114,11 +114,11 @@ export default function SessionDetailPage() {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'QUEUED': return <Clock size={14} className="text-text-muted" />
-      case 'PREPARING': return <Clock size={14} className="text-yellow-500" />
-      case 'SENDING': return <Clock size={14} className="text-blue-500" />
-      case 'PRINTING': return <Printer size={14} className="text-blue-500 animate-pulse" />
-      case 'PRINT_COMPLETE': return <CheckCircle size={14} className="text-green-500" />
-      case 'PRINTER_ERROR': return <AlertCircle size={14} className="text-red-500" />
+      case 'PREPARING': return <Clock size={14} className="text-warning" />
+      case 'SENDING': return <Clock size={14} className="text-info" />
+      case 'PRINTING': return <Printer size={14} className="text-info animate-pulse" />
+      case 'PRINT_COMPLETE': return <CheckCircle size={14} className="text-success" />
+      case 'PRINTER_ERROR': return <AlertCircle size={14} className="text-danger" />
       default: return <Clock size={14} className="text-text-subtle" />
     }
   }
@@ -136,11 +136,11 @@ export default function SessionDetailPage() {
         {/* Main Image */}
         <div className="lg:col-span-2">
           <div className="card">
-            <div className="aspect-[3/4] bg-gradient-to-br from-primary-subtle to-surface-alt rounded-lg flex items-center justify-center mb-4">
+            <div className="aspect-[3/4] bg-primary-subtle rounded-lg flex items-center justify-center mb-4">
               {session.final_image_url ? (
                 <img src={`/api/download/${session.id}`} alt="Final" className="max-w-full max-h-full object-contain rounded-lg" />
               ) : (
-                <span className="text-6xl">📸</span>
+                <Camera size={64} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
               )}
             </div>
 
@@ -149,7 +149,7 @@ export default function SessionDetailPage() {
               <div className="flex gap-3 overflow-x-auto pb-2">
                 {photos.map((p) => (
                   <div key={p.id} className="w-24 h-24 bg-surface-alt rounded-md flex-shrink-0 flex items-center justify-center">
-                    <span className="text-2xl">🖼️</span>
+                    <Image size={24} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
                   </div>
                 ))}
               </div>
@@ -175,7 +175,7 @@ export default function SessionDetailPage() {
               <button onClick={handleReprint} className="btn-secondary w-full flex items-center justify-center gap-2">
                 <RefreshCw size={18} /> Reprint
               </button>
-              <button onClick={handleDelete} className="w-full py-2 text-red-500 hover:bg-red-50 rounded-md flex items-center justify-center gap-2">
+              <button onClick={handleDelete} className="w-full py-2 text-danger hover:bg-danger-subtle rounded-md flex items-center justify-center gap-2">
                 <Trash2 size={18} /> Delete
               </button>
             </div>
@@ -191,7 +191,7 @@ export default function SessionDetailPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-text-muted">Payment</span>
-                <span className={`font-medium ${session.payment_status === 'PAID' ? 'text-green-600' : 'text-yellow-600'}`}>
+                <span className={`font-medium ${session.payment_status === 'PAID' ? 'text-success' : 'text-text'}`}>
                   {session.payment_status}
                 </span>
               </div>

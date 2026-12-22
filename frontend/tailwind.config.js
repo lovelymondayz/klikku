@@ -29,8 +29,6 @@ export default {
         'primary-hover': '#E85A8A',
         'primary-active': '#D14979',
         'primary-subtle': '#FFF1F5',
-        secondary: '#c44dff',
-        accent: '#ffd93d',
         success: '#22C55E',
         'success-subtle': '#F0FDF4',
         warning: '#F59E0B',

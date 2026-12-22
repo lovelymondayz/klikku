@@ -33,14 +33,14 @@ export default function PaymentScreen() {
 
   if (paid) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-success-subtle to-surface-alt">
+      <div className="min-h-screen flex items-center justify-center bg-success-subtle">
         <motion.div
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
           className="text-center"
         >
           <CheckCircle size={80} className="mx-auto text-success mb-4" />
-          <h2 className="text-3xl font-bold text-success mb-2">Payment Successful!</h2>
+          <h2 className="text-3xl font-semibold text-success mb-2">Payment Successful!</h2>
           <p className="text-success">Preparing your photobooth...</p>
         </motion.div>
       </div>
@@ -49,14 +49,14 @@ export default function PaymentScreen() {
 
   if (processing) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-info-subtle to-surface-alt">
+      <div className="min-h-screen flex items-center justify-center bg-info-subtle">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           className="text-center"
         >
           <Loader2 size={60} className="mx-auto text-info animate-spin mb-4" />
-          <h2 className="text-2xl font-bold text-info mb-2">Processing Payment...</h2>
+          <h2 className="text-2xl font-semibold text-info mb-2">Processing Payment...</h2>
           <p className="text-info">Please wait</p>
         </motion.div>
       </div>
@@ -64,7 +64,7 @@ export default function PaymentScreen() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-primary-subtle via-surface-alt to-info-subtle p-8">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-primary-subtle p-8">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -75,11 +75,11 @@ export default function PaymentScreen() {
         </button>
 
         <div className="card text-center mb-6">
-          <h2 className="text-2xl font-bold mb-2">Complete Payment</h2>
+          <h2 className="text-2xl font-semibold mb-2">Complete Payment</h2>
           {selectedTemplate && (
             <div className="bg-bg rounded-lg p-4 mt-4">
               <p className="font-semibold">{selectedTemplate.name}</p>
-              <p className="text-2xl font-bold text-primary mt-2">Rp {selectedTemplate.price?.toLocaleString()}</p>
+              <p className="text-2xl font-semibold text-primary-active mt-2">Rp {selectedTemplate.price?.toLocaleString()}</p>
             </div>
           )}
         </div>
@@ -89,7 +89,7 @@ export default function PaymentScreen() {
             onClick={() => handlePayment('qr')}
             className="w-full card flex items-center gap-4 hover:border-primary transition"
           >
-            <QrCode size={32} className="text-secondary" />
+            <QrCode size={32} className="text-text" />
             <div className="text-left">
               <p className="font-semibold">QRIS / QR Payment</p>
               <p className="text-sm text-text-muted">Scan with any e-wallet</p>
@@ -120,7 +120,7 @@ export default function PaymentScreen() {
         </div>
 
         <p className="text-center text-xs text-text-subtle mt-6">
-          🔒 Secure payment powered by Klikku
+          Secure payment powered by Klikku
         </p>
       </motion.div>
     </div>

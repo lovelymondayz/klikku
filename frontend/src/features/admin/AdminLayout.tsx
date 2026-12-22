@@ -21,9 +21,9 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-surface text-text flex">
-      <aside className="w-64 bg-surface flex flex-col">
+      <aside className="w-64 bg-surface border-r border-border flex flex-col">
         <div className="p-6 border-b border-border-strong">
-          <h1 className="text-2xl font-bold">Klikku Admin</h1>
+          <h1 className="text-2xl font-semibold">Klikku Admin</h1>
           <p className="text-sm text-text-subtle">Super Admin</p>
         </div>
 
@@ -36,7 +36,7 @@ export default function AdminLayout() {
                 key={item.path}
                 to={item.path}
                 className={`flex items-center gap-3 px-4 py-3 rounded-md transition-colors ${
-                  active ? 'bg-primary/20 text-primary' : 'text-text-subtle hover:bg-surface hover:text-text'
+                  active ? 'bg-primary-subtle text-text' : 'text-text-muted hover:bg-surface-alt hover:text-text'
                 }`}
               >
                 <Icon size={20} />

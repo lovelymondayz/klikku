@@ -24,7 +24,7 @@ export default function AdminSessionsPage() {
 
   return (
     <div>
-      <h1 className="text-3xl font-bold mb-8">All Sessions</h1>
+      <h1 className="text-3xl font-semibold mb-8">All Sessions</h1>
 
       {loading ? (
         <p className="text-text-subtle">Loading...</p>
@@ -37,10 +37,10 @@ export default function AdminSessionsPage() {
                 <p className="text-sm text-text-subtle">{new Date(s.created_at).toLocaleString()}</p>
               </div>
               <div className="flex gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${s.status === 'COMPLETED' ? 'bg-green-900 text-green-300' : 'bg-yellow-900 text-yellow-300'}`}>
+                <span className={`px-3 py-1 rounded-full text-xs font-medium ${s.status === 'COMPLETED' ? 'bg-success-subtle text-text' : 'bg-warning-subtle text-text'}`}>
                   {s.status}
                 </span>
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${s.payment_status === 'PAID' ? 'bg-green-900 text-green-300' : 'bg-surface text-text-subtle'}`}>
+                <span className={`px-3 py-1 rounded-full text-xs font-medium ${s.payment_status === 'PAID' ? 'bg-success-subtle text-text' : 'bg-surface-alt text-text-muted'}`}>
                   {s.payment_status}
                 </span>
               </div>

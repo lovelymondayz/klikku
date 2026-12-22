@@ -26,10 +26,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-subtle via-surface-alt to-info-subtle p-4">
+    <div className="min-h-screen flex items-center justify-center bg-primary-subtle p-4">
       <div className="card w-full max-w-md">
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-display font-bold text-primary">
+          <h1 className="text-4xl font-display font-semibold text-primary-active">
             Klikku
           </h1>
           <p className="text-text-muted mt-2">Photobooth Platform</p>
@@ -37,7 +37,7 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm">
+            <div className="bg-danger-subtle text-danger p-3 rounded-md text-sm">
               {error}
             </div>
           )}

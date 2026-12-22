@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { Eye, Trash2, Download } from 'lucide-react'
+import { Camera, Download, Eye, Trash2 } from 'lucide-react'
 
 interface Session {
   id: string
@@ -33,7 +33,7 @@ export default function SessionsPage() {
 
   return (
     <div>
-      <h1 className="text-3xl font-bold mb-8">Sessions</h1>
+      <h1 className="text-3xl font-semibold mb-8">Sessions</h1>
 
       {loading ? (
         <p className="text-text-muted">Loading...</p>
@@ -48,17 +48,17 @@ export default function SessionsPage() {
                   {s.final_image_url ? (
                     <img src={s.final_image_url} alt="" className="w-full h-full object-cover rounded-md" />
                   ) : (
-                    <span className="text-2xl">📷</span>
+                    <Camera size={24} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
                   )}
                 </div>
                 <div>
                   <p className="font-medium">{s.id.slice(0, 8)}...</p>
                   <p className="text-sm text-text-muted">{new Date(s.created_at).toLocaleString()}</p>
                   <div className="flex gap-2 mt-1">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${s.status === 'COMPLETED' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${s.status === 'COMPLETED' ? 'bg-success-subtle text-text' : 'bg-warning-subtle text-text'}`}>
                       {s.status}
                     </span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${s.payment_status === 'PAID' ? 'bg-green-100 text-green-700' : 'bg-surface-alt text-text-muted'}`}>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${s.payment_status === 'PAID' ? 'bg-success-subtle text-text' : 'bg-surface-alt text-text-muted'}`}>
                       {s.payment_status}
                     </span>
                   </div>
@@ -68,7 +68,7 @@ export default function SessionsPage() {
                 <button onClick={() => navigate(`/dashboard/sessions/${s.id}`)} className="p-2 hover:bg-surface-alt rounded-lg">
                   <Eye size={18} />
                 </button>
-                <button onClick={() => handleDelete(s.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                <button onClick={() => handleDelete(s.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
                   <Trash2 size={18} />
                 </button>
               </div>

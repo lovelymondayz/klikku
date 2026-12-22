@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
-import { Plus, Trash2, Paintbrush } from 'lucide-react'
+import { Camera, Paintbrush, Plus, Trash2 } from 'lucide-react'
 import TemplateEditor from './TemplateEditor'
 
 interface Template {
@@ -57,7 +57,7 @@ export default function TemplatesPage() {
   return (
     <div>
       <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Templates</h1>
+        <h1 className="text-3xl font-semibold">Templates</h1>
         <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
           <Plus size={20} /> New Template
         </button>
@@ -100,8 +100,8 @@ export default function TemplatesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {templates.map((t) => (
             <div key={t.id} className="card">
-              <div className="w-full h-40 bg-gradient-to-br from-primary-subtle to-surface-alt rounded-lg mb-4 flex items-center justify-center">
-                <span className="text-4xl">📸</span>
+              <div className="w-full h-40 bg-primary-subtle rounded-lg mb-4 flex items-center justify-center">
+                <Camera size={40} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
               </div>
               <h3 className="font-semibold text-lg">{t.name}</h3>
               <p className="text-sm text-text-muted">{t.photo_count} photos • Rp {t.price.toLocaleString()}</p>
@@ -110,7 +110,7 @@ export default function TemplatesPage() {
                 <button onClick={() => setEditingTemplateId(t.id)} className="btn-secondary flex items-center gap-1 text-sm">
                   <Paintbrush size={14} /> Edit
                 </button>
-                <button onClick={() => handleDelete(t.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                <button onClick={() => handleDelete(t.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
                   <Trash2 size={18} />
                 </button>
               </div>

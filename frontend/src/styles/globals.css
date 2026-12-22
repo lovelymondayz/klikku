@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -15,6 +15,17 @@
     overscroll-behavior: none;
   }
 
+  :focus-visible {
+    @apply outline-none ring-2 ring-primary-active ring-offset-2 ring-offset-bg;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
   html, body, #root {
     height: 100%;
     margin: 0;
@@ -24,18 +35,18 @@
 
 @layer components {
   .btn-primary {
-    @apply bg-primary text-white font-semibold py-3 px-6 rounded-md shadow-md active:scale-95 transition-colors duration-base;
+    @apply bg-primary text-text font-semibold py-3 px-6 rounded-full shadow-sm hover:bg-primary-hover active:scale-95 transition-colors duration-fast;
   }
 
   .btn-secondary {
-    @apply bg-surface text-text font-semibold py-3 px-6 rounded-md shadow-md border border-border active:scale-95 transition-colors duration-base;
+    @apply bg-surface text-text font-semibold py-3 px-6 rounded-full border border-border-strong hover:bg-surface-alt active:scale-95 transition-colors duration-fast;
   }
 
   .card {
-    @apply bg-surface rounded-lg shadow-md p-6;
+    @apply bg-surface rounded-xl border border-border shadow-sm p-6;
   }
 
   .input {
-    @apply w-full px-4 py-3 rounded-md border border-border focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition;
+    @apply w-full px-4 py-3 rounded-md border border-border focus:border-primary focus:ring-2 focus:ring-primary-subtle transition-colors duration-fast;
   }
 }

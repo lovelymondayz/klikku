@@ -27,7 +27,7 @@ export default function PhotoReview() {
 
   return (
     <motion.div
-      className="relative w-full h-full overflow-hidden bg-surface to-surface"
+      className="relative w-full h-full overflow-hidden bg-surface"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -36,7 +36,7 @@ export default function PhotoReview() {
       {/* Animated background */}
       <div className="absolute inset-0">
         <motion.div
-          className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-primary-subtle to-primary-subtle"
+          className="absolute top-0 left-0 w-full h-full bg-primary-subtle"
           animate={{ opacity: [0.5, 0.8, 0.5] }}
           transition={{ duration: 4, repeat: Infinity }}
         />
@@ -72,7 +72,7 @@ export default function PhotoReview() {
             <ArrowLeft size={24} className="text-text" />
           </motion.button>
 
-          <h1 className="text-2xl md:text-3xl font-bold text-text">
+          <h1 className="text-2xl md:text-3xl font-semibold text-text">
             Your Photos
           </h1>
 
@@ -95,7 +95,7 @@ export default function PhotoReview() {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-surface-alt to-border">
+              <div className="w-full h-full flex flex-col items-center justify-center bg-surface-alt">
                 <Image size={80} className="text-text-muted mb-4" />
                 <p className="text-text-subtle text-lg font-medium">Your composed photo</p>
                 <p className="text-text-muted text-sm mt-1">
@@ -134,7 +134,7 @@ export default function PhotoReview() {
           </motion.button>
           <motion.button
             onClick={handleContinue}
-            className="flex-1 py-5 rounded-lg bg-primary text-text font-bold text-lg shadow-md flex items-center justify-center gap-3 active:scale-95 transition-transform"
+            className="flex-1 py-5 rounded-lg bg-primary text-text font-semibold text-lg shadow-md flex items-center justify-center gap-3 active:scale-95 transition-transform"
             whileTap={{ scale: 0.95 }}
           >
             <Sparkles size={22} />

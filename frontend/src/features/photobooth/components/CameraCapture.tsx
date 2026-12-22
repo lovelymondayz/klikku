@@ -181,13 +181,13 @@ export default function CameraCapture() {
           >
             <motion.div
               key={countdown}
-              className="text-9xl font-bold text-text drop-shadow-md"
+              className="text-9xl font-semibold text-text drop-shadow-md"
               initial={{ scale: 2, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.5, opacity: 0 }}
               transition={{ duration: 0.3 }}
             >
-              {countdown || '📸'}
+              {countdown || <Camera size={96} strokeWidth={1.5} aria-hidden="true" />}
             </motion.div>
           </motion.div>
         )}
@@ -262,7 +262,7 @@ export default function CameraCapture() {
               whileTap={{ scale: 0.9 }}
             >
               <div className="w-16 h-16 rounded-full border-4 border-primary flex items-center justify-center">
-                <Camera size={28} className="text-primary" />
+                <Camera size={28} className="text-primary-active" />
               </div>
             </motion.button>
           </motion.div>
@@ -276,7 +276,7 @@ export default function CameraCapture() {
             transition={{ delay: 0.3 }}
           >
             <p className="text-text text-lg font-medium drop-shadow-md">
-              All done! {totalPhotos} photos captured 🎉
+              All done! {totalPhotos} photos captured
             </p>
             <div className="flex gap-4">
               <motion.button
@@ -289,10 +289,10 @@ export default function CameraCapture() {
               </motion.button>
               <motion.button
                 onClick={handleContinue}
-                className="px-8 py-4 rounded-lg bg-primary text-text font-bold shadow-md flex items-center gap-2"
+                className="px-8 py-4 rounded-lg bg-primary text-text font-semibold shadow-md flex items-center gap-2"
                 whileTap={{ scale: 0.95 }}
               >
-                Continue ✨
+                Continue
               </motion.button>
             </div>
           </motion.div>

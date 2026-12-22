@@ -44,7 +44,7 @@ export default function CampaignsPage() {
   return (
     <div>
       <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Campaigns</h1>
+        <h1 className="text-3xl font-semibold">Campaigns</h1>
         <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
           <Plus size={20} /> New Campaign
         </button>
@@ -87,10 +87,10 @@ export default function CampaignsPage() {
                 <p className="text-xs text-text-subtle mt-1">{c.start_date} → {c.end_date}</p>
               </div>
               <div className="flex items-center gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${c.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-surface-alt text-text-muted'}`}>
+                <span className={`px-3 py-1 rounded-full text-xs font-medium ${c.status === 'active' ? 'bg-success-subtle text-text' : 'bg-surface-alt text-text-muted'}`}>
                   {c.status}
                 </span>
-                <button onClick={() => handleDelete(c.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                <button onClick={() => handleDelete(c.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
                   <Trash2 size={18} />
                 </button>
               </div>

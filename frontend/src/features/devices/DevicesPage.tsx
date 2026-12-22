@@ -63,7 +63,7 @@ export default function DevicesPage() {
     <div>
       <div className="flex justify-between items-center mb-8">
         <div>
-          <h1 className="text-3xl font-bold">Devices</h1>
+          <h1 className="text-3xl font-semibold">Devices</h1>
           <p className="text-text-muted mt-1">Manage photobooth devices and their campaigns</p>
         </div>
         <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
@@ -101,8 +101,8 @@ export default function DevicesPage() {
             <div key={d.id} className="card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
-                  <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${d.status === 'online' ? 'bg-green-100' : 'bg-surface-alt'}`}>
-                    {d.status === 'online' ? <Wifi className="text-green-600" size={24} /> : <WifiOff className="text-text-subtle" size={24} />}
+                  <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${d.status === 'online' ? 'bg-success-subtle' : 'bg-surface-alt'}`}>
+                    {d.status === 'online' ? <Wifi className="text-success" size={24} /> : <WifiOff className="text-text-subtle" size={24} />}
                   </div>
                   <div>
                     <h3 className="font-semibold">{d.name}</h3>
@@ -111,15 +111,15 @@ export default function DevicesPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${d.status === 'online' ? 'bg-green-100 text-green-700' : 'bg-surface-alt text-text-muted'}`}>
+                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${d.status === 'online' ? 'bg-success-subtle text-text' : 'bg-surface-alt text-text-muted'}`}>
                     {d.status}
                   </span>
-                  <button onClick={() => handleDelete(d.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                  <button onClick={() => handleDelete(d.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
                     <Trash2 size={18} />
                   </button>
                 </div>
               </div>
-              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center gap-3">
+              <div className="mt-4 pt-4 border-t border-border flex items-center gap-3">
                 <Settings size={16} className="text-text-subtle" />
                 <span className="text-sm text-text-muted">Campaign:</span>
                 <select

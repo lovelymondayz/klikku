@@ -212,7 +212,7 @@ export default function TemplateEditor({ templateId, onSave }: TemplateEditorPro
               {selectedSlot === slot.id && (
                 <button
                   onClick={() => deleteSlot(slot.id)}
-                  className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-text rounded-full flex items-center justify-center"
+                  className="absolute -top-2 -right-2 w-6 h-6 bg-danger text-text rounded-full flex items-center justify-center"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -239,7 +239,7 @@ export default function TemplateEditor({ templateId, onSave }: TemplateEditorPro
               {selectedText === text.id && (
                 <button
                   onClick={() => deleteText(text.id)}
-                  className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-text rounded-full flex items-center justify-center"
+                  className="absolute -top-2 -right-2 w-6 h-6 bg-danger text-text rounded-full flex items-center justify-center"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -251,7 +251,7 @@ export default function TemplateEditor({ templateId, onSave }: TemplateEditorPro
 
       {/* Sidebar */}
       <div className="w-80 bg-surface border-l border-border p-6 overflow-y-auto">
-        <h2 className="text-xl font-bold mb-6">Template Editor</h2>
+        <h2 className="text-xl font-semibold mb-6">Template Editor</h2>
 
         {/* Template Name */}
         <div className="mb-6">
