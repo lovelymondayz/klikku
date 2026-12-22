@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { ArrowLeft, Download, RefreshCw, Mail, Printer, Trash2, CheckCircle, Clock, AlertCircle } from 'lucide-react'
+import { toast } from '../../lib/toast'
 
 interface Session {
   id: string
@@ -64,9 +65,10 @@ export default function SessionDetailPage() {
     try {
       const res = await api.post(`/sessions/${id}/generate-link`)
       const downloadUrl = res.data.data.download_url
-      alert(`Secure download link (24h):\n${downloadUrl}`)
+      await navigator.clipboard.writeText(downloadUrl)
+      toast.success('Secure download link (24h) copied to clipboard')
     } catch (err) {
-      alert('Failed to generate link')
+      toast.error('Failed to generate link')
     }
     setDownloading(false)
   }
@@ -75,9 +77,9 @@ export default function SessionDetailPage() {
     setSendingEmail(true)
     try {
       await api.post(`/sessions/${id}/send-email`)
-      alert('Email sent!')
+      toast.success('Email sent!')
     } catch (err) {
-      alert('Failed to send email')
+      toast.error('Failed to send email')
     }
     setSendingEmail(false)
   }
@@ -85,20 +87,20 @@ export default function SessionDetailPage() {
   const handleReprint = async () => {
     try {
       await api.post(`/sessions/${id}/reprint`)
-      alert('Reprint job queued!')
+      toast.success('Reprint job queued!')
       fetchPrintJobs()
     } catch (err) {
-      alert('Failed to reprint')
+      toast.error('Failed to reprint')
     }
   }
 
   const handleAutoPrint = async () => {
     try {
       await api.post(`/sessions/${id}/auto-print`)
-      alert('Auto-print started!')
+      toast.success('Auto-print started!')
       fetchPrintJobs()
     } catch (err) {
-      alert('Failed to start auto-print')
+      toast.error('Failed to start auto-print')
     }
   }
 
