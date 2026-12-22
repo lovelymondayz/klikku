@@ -13,8 +13,9 @@ func Setup(app *gin.Engine, db *pgxpool.Pool, store storage.Storage, cfg *config
 	api := app.Group("/api")
 
 	// Public routes
-	api.POST("/auth/register", handlers.Register(db, cfg))
-	api.POST("/auth/login", handlers.Login(db, cfg))
+	authLimit := middleware.AuthRateLimit(5)
+	api.POST("/auth/register", authLimit, handlers.Register(db, cfg))
+	api.POST("/auth/login", authLimit, handlers.Login(db, cfg))
 	api.POST("/auth/refresh", handlers.RefreshToken(db, cfg))
 	api.POST("/auth/logout", handlers.Logout())
 
