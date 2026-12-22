@@ -23,6 +23,7 @@ import AdminLayout from '../features/admin/AdminLayout'
 import AdminMerchantsPage from '../features/admin/AdminMerchantsPage'
 import AdminSessionsPage from '../features/admin/AdminSessionsPage'
 import AdminAnalyticsPage from '../features/admin/AdminAnalyticsPage'
+import NotFound from '../pages/NotFound'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token)
@@ -64,7 +65,7 @@ export default function App() {
       </Route>
 
       {/* Default */}
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   )
 }
