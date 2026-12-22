@@ -11,8 +11,8 @@ import (
 
 // BrevoEmail handles email sending via Brevo API
 type BrevoEmail struct {
-	APIKey    string
-	Sender    string
+	APIKey      string
+	Sender      string
 	SenderEmail string
 }
 
@@ -27,10 +27,10 @@ func NewBrevoEmail(apiKey, sender, senderEmail string) *BrevoEmail {
 
 // EmailRequest represents the Brevo API request
 type EmailRequest struct {
-	Sender    EmailAddress `json:"sender"`
-	To        []EmailAddress `json:"to"`
-	Subject   string      `json:"subject"`
-	HTMLContent string   `json:"htmlContent"`
+	Sender      EmailAddress   `json:"sender"`
+	To          []EmailAddress `json:"to"`
+	Subject     string         `json:"subject"`
+	HTMLContent string         `json:"htmlContent"`
 }
 
 type EmailAddress struct {

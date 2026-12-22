@@ -103,7 +103,7 @@ func CreateCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 		status := getDefaultStatus(req.Status)
 
 		var id string
-		
+
 		// Handle optional dates
 		var startDate, endDate *time.Time
 		if req.StartDate != nil {
@@ -112,7 +112,7 @@ func CreateCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 		if req.EndDate != nil {
 			endDate = req.EndDate
 		}
-		
+
 		err := db.QueryRow(context.Background(),
 			`INSERT INTO campaigns (merchant_id, name, description, start_date, end_date, status, promotion_config) 
 			 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
@@ -197,7 +197,7 @@ func UpdateCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		query += strings.Join(updates, ", ") + " WHERE id = $"+string(rune('0'+argIdx))
+		query += strings.Join(updates, ", ") + " WHERE id = $" + string(rune('0'+argIdx))
 		args = append(args, id)
 
 		_, err := db.Exec(context.Background(), query, args...)
@@ -254,19 +254,19 @@ func ListTemplates(db *pgxpool.Pool) gin.HandlerFunc {
 				continue
 			}
 			templates = append(templates, map[string]interface{}{
-				"id":             id,
-				"merchant_id":    mID,
-				"campaign_id":    campaignID,
-				"name":           name,
-				"preview_url":    previewURL,
-				"layout_config":  layoutConfig,
-				"overlay_url":    overlayURL,
-				"output_width":   outputWidth,
-				"output_height":  outputHeight,
-				"photo_count":    photoCount,
-				"price":          price,
-				"active":         active,
-				"created_at":     createdAt,
+				"id":            id,
+				"merchant_id":   mID,
+				"campaign_id":   campaignID,
+				"name":          name,
+				"preview_url":   previewURL,
+				"layout_config": layoutConfig,
+				"overlay_url":   overlayURL,
+				"output_width":  outputWidth,
+				"output_height": outputHeight,
+				"photo_count":   photoCount,
+				"price":         price,
+				"active":        active,
+				"created_at":    createdAt,
 			})
 		}
 
@@ -307,7 +307,7 @@ func CreateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		var id string
-		
+
 		// Handle campaign_id - empty string means NULL
 		var campaignID *string
 		if req.CampaignID != "" {
@@ -347,19 +347,19 @@ func GetTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		utils.Success(c, map[string]interface{}{
-			"id":             id,
-			"merchant_id":    mID,
-			"campaign_id":    campaignID,
-			"name":           name,
-			"preview_url":    previewURL,
-			"layout_config":  layoutConfig,
-			"overlay_url":    overlayURL,
-			"output_width":   outputWidth,
-			"output_height":  outputHeight,
-			"photo_count":    photoCount,
-			"price":          price,
-			"active":         active,
-			"created_at":     createdAt,
+			"id":            id,
+			"merchant_id":   mID,
+			"campaign_id":   campaignID,
+			"name":          name,
+			"preview_url":   previewURL,
+			"layout_config": layoutConfig,
+			"overlay_url":   overlayURL,
+			"output_width":  outputWidth,
+			"output_height": outputHeight,
+			"photo_count":   photoCount,
+			"price":         price,
+			"active":        active,
+			"created_at":    createdAt,
 		})
 	}
 }
@@ -400,7 +400,7 @@ func UpdateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		query += strings.Join(updates, ", ") + " WHERE id = $"+string(rune('0'+argIdx))
+		query += strings.Join(updates, ", ") + " WHERE id = $" + string(rune('0'+argIdx))
 		args = append(args, id)
 
 		_, err := db.Exec(context.Background(), query, args...)

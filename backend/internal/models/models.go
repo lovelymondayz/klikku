@@ -4,7 +4,7 @@ import "time"
 
 // Roles
 const (
-	RoleSuperAdmin  = "SUPER_ADMIN"
+	RoleSuperAdmin    = "SUPER_ADMIN"
 	RoleMerchantAdmin = "MERCHANT_ADMIN"
 	RoleMerchantStaff = "MERCHANT_STAFF"
 )
@@ -22,19 +22,19 @@ type User struct {
 
 // Merchant represents a business using the platform
 type Merchant struct {
-	ID               string    `json:"id"`
-	BusinessName     string    `json:"business_name"`
-	Slug             string    `json:"slug"`
-	LogoURL          string    `json:"logo_url,omitempty"`
-	PrimaryColor     string    `json:"primary_color,omitempty"`
-	SecondaryColor   string    `json:"secondary_color,omitempty"`
-	Font             string    `json:"font,omitempty"`
-	WelcomeMessage   string    `json:"welcome_message,omitempty"`
-	IdleBackgroundURL string   `json:"idle_background_url,omitempty"`
-	SubscriptionStatus string  `json:"subscription_status"`
-	EmailDesign      JSONMap   `json:"email_design,omitempty"`
-	SocialLinks      JSONMap   `json:"social_links,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
+	ID                 string    `json:"id"`
+	BusinessName       string    `json:"business_name"`
+	Slug               string    `json:"slug"`
+	LogoURL            string    `json:"logo_url,omitempty"`
+	PrimaryColor       string    `json:"primary_color,omitempty"`
+	SecondaryColor     string    `json:"secondary_color,omitempty"`
+	Font               string    `json:"font,omitempty"`
+	WelcomeMessage     string    `json:"welcome_message,omitempty"`
+	IdleBackgroundURL  string    `json:"idle_background_url,omitempty"`
+	SubscriptionStatus string    `json:"subscription_status"`
+	EmailDesign        JSONMap   `json:"email_design,omitempty"`
+	SocialLinks        JSONMap   `json:"social_links,omitempty"`
+	CreatedAt          time.Time `json:"created_at"`
 }
 
 // Campaign represents a promotional campaign
@@ -52,32 +52,32 @@ type Campaign struct {
 
 // Template represents a photobooth template
 type Template struct {
-	ID            string    `json:"id"`
-	MerchantID    string    `json:"merchant_id"`
-	CampaignID    string    `json:"campaign_id,omitempty"`
-	Name          string    `json:"name"`
-	PreviewURL    string    `json:"preview_url,omitempty"`
-	LayoutConfig  JSONMap   `json:"layout_config"`
-	OverlayURL    string    `json:"overlay_url,omitempty"`
-	OutputWidth   int       `json:"output_width"`
-	OutputHeight  int       `json:"output_height"`
-	PhotoCount    int       `json:"photo_count"`
-	Price         float64   `json:"price"`
-	Active        bool      `json:"active"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	MerchantID   string    `json:"merchant_id"`
+	CampaignID   string    `json:"campaign_id,omitempty"`
+	Name         string    `json:"name"`
+	PreviewURL   string    `json:"preview_url,omitempty"`
+	LayoutConfig JSONMap   `json:"layout_config"`
+	OverlayURL   string    `json:"overlay_url,omitempty"`
+	OutputWidth  int       `json:"output_width"`
+	OutputHeight int       `json:"output_height"`
+	PhotoCount   int       `json:"photo_count"`
+	Price        float64   `json:"price"`
+	Active       bool      `json:"active"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // Device represents a physical photobooth device
 type Device struct {
-	ID             string    `json:"id"`
-	MerchantID     string    `json:"merchant_id"`
-	Name           string    `json:"name"`
-	DeviceToken    string    `json:"device_token"`
-	Status         string    `json:"status"`
-	CurrentCampaignID string `json:"current_campaign_id,omitempty"`
-	PrinterConfig  JSONMap   `json:"printer_config,omitempty"`
-	LastSeenAt     time.Time `json:"last_seen_at"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID                string    `json:"id"`
+	MerchantID        string    `json:"merchant_id"`
+	Name              string    `json:"name"`
+	DeviceToken       string    `json:"device_token"`
+	Status            string    `json:"status"`
+	CurrentCampaignID string    `json:"current_campaign_id,omitempty"`
+	PrinterConfig     JSONMap   `json:"printer_config,omitempty"`
+	LastSeenAt        time.Time `json:"last_seen_at"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 // PhotoboothSession represents a customer photo session
@@ -120,15 +120,15 @@ type Payment struct {
 
 // PrintJob represents a print task
 type PrintJob struct {
-	ID          string    `json:"id"`
-	SessionID   string    `json:"session_id"`
-	DeviceID    string    `json:"device_id"`
-	Status      string    `json:"status"`
-	Copies      int       `json:"copies"`
-	PrinterName string    `json:"printer_name,omitempty"`
-	ErrorMessage string   `json:"error_message,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	CompletedAt time.Time `json:"completed_at,omitempty"`
+	ID           string    `json:"id"`
+	SessionID    string    `json:"session_id"`
+	DeviceID     string    `json:"device_id"`
+	Status       string    `json:"status"`
+	Copies       int       `json:"copies"`
+	PrinterName  string    `json:"printer_name,omitempty"`
+	ErrorMessage string    `json:"error_message,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	CompletedAt  time.Time `json:"completed_at,omitempty"`
 }
 
 // EmailDelivery represents an email delivery record

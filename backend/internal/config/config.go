@@ -8,10 +8,10 @@ import (
 )
 
 type Config struct {
-	AppPort     string
-	AppEnv      string
-	JWTSecret   string
-	JWTExpiry   time.Duration
+	AppPort       string
+	AppEnv        string
+	JWTSecret     string
+	JWTExpiry     time.Duration
 	RefreshExpiry time.Duration
 
 	DBHost     string
@@ -20,24 +20,24 @@ type Config struct {
 	DBPassword string
 	DBName     string
 
-	BrevoAPIKey    string
-	BrevoSender    string
+	BrevoAPIKey      string
+	BrevoSender      string
 	BrevoSenderEmail string
 
-	ImmichAPIKey string
+	ImmichAPIKey  string
 	ImmichBaseURL string
 
-	FrontendURL   string
-	SuperAdminEmail string
+	FrontendURL        string
+	SuperAdminEmail    string
 	SuperAdminPassword string
 }
 
 func Load() (*Config, error) {
 	cfg := &Config{
-		AppPort:     getEnv("APP_PORT", "8083"),
-		AppEnv:      getEnv("APP_ENV", "production"),
-		JWTSecret:   os.Getenv("JWT_SECRET"),
-		JWTExpiry:   getDuration("JWT_EXPIRY_MIN", 15),
+		AppPort:       getEnv("APP_PORT", "8083"),
+		AppEnv:        getEnv("APP_ENV", "production"),
+		JWTSecret:     os.Getenv("JWT_SECRET"),
+		JWTExpiry:     getDuration("JWT_EXPIRY_MIN", 15),
 		RefreshExpiry: getDuration("REFRESH_EXPIRY_HOUR", 168),
 
 		DBHost:     getEnv("DB_HOST", "postgres"),
@@ -46,15 +46,15 @@ func Load() (*Config, error) {
 		DBPassword: getEnv("DB_PASSWORD", "klikku"),
 		DBName:     getEnv("DB_NAME", "klikku"),
 
-		BrevoAPIKey:    os.Getenv("BREVO_API_KEY"),
-		BrevoSender:    getEnv("BREVO_SENDER", "Klikku"),
+		BrevoAPIKey:      os.Getenv("BREVO_API_KEY"),
+		BrevoSender:      getEnv("BREVO_SENDER", "Klikku"),
 		BrevoSenderEmail: getEnv("BREVO_SENDER_EMAIL", "no-reply@klikku.arjism.com"),
 
 		ImmichAPIKey:  os.Getenv("IMMICH_API_KEY"),
 		ImmichBaseURL: getEnv("IMMICH_BASE_URL", "https://storage.arjism.com"),
 
-		FrontendURL:   getEnv("FRONTEND_URL", "https://klikku.arjism.com"),
-		SuperAdminEmail: getEnv("SUPER_ADMIN_EMAIL", "admin@klikku.arjism.com"),
+		FrontendURL:        getEnv("FRONTEND_URL", "https://klikku.arjism.com"),
+		SuperAdminEmail:    getEnv("SUPER_ADMIN_EMAIL", "admin@klikku.arjism.com"),
 		SuperAdminPassword: os.Getenv("SUPER_ADMIN_PASSWORD"),
 	}
 

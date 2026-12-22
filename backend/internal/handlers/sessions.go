@@ -19,7 +19,7 @@ import (
 func getMerchantID(c *gin.Context) string {
 	role, _ := c.Get("role")
 	merchantID, _ := c.Get("merchant_id")
-	
+
 	if role == "SUPER_ADMIN" {
 		// Super admin can use query param or their own merchant_id
 		queryID := c.Query("merchant_id")
@@ -27,7 +27,7 @@ func getMerchantID(c *gin.Context) string {
 			return queryID
 		}
 	}
-	
+
 	if merchantID == nil || merchantID.(string) == "" {
 		return ""
 	}
@@ -222,17 +222,17 @@ func ListSessions(db *pgxpool.Pool) gin.HandlerFunc {
 				continue
 			}
 			sessions = append(sessions, map[string]interface{}{
-				"id":             id,
-				"merchant_id":    mID,
-				"device_id":      deviceID,
-				"campaign_id":    campaignID,
-				"template_id":    templateID,
-				"status":         status,
-				"payment_status": paymentStatus,
-				"email":          email,
+				"id":              id,
+				"merchant_id":     mID,
+				"device_id":       deviceID,
+				"campaign_id":     campaignID,
+				"template_id":     templateID,
+				"status":          status,
+				"payment_status":  paymentStatus,
+				"email":           email,
 				"final_image_url": finalImageURL,
-				"created_at":     createdAt,
-				"completed_at":   completedAt,
+				"created_at":      createdAt,
+				"completed_at":    completedAt,
 			})
 		}
 
@@ -259,17 +259,17 @@ func GetSessionDetail(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		session := map[string]interface{}{
-			"id":             id,
-			"merchant_id":    mID,
-			"device_id":      deviceID,
-			"campaign_id":    campaignID,
-			"template_id":    templateID,
-			"status":         status,
-			"payment_status": paymentStatus,
-			"email":          email,
+			"id":              id,
+			"merchant_id":     mID,
+			"device_id":       deviceID,
+			"campaign_id":     campaignID,
+			"template_id":     templateID,
+			"status":          status,
+			"payment_status":  paymentStatus,
+			"email":           email,
 			"final_image_url": finalImageURL,
-			"created_at":     createdAt,
-			"completed_at":   completedAt,
+			"created_at":      createdAt,
+			"completed_at":    completedAt,
 		}
 
 		rows, err := db.Query(context.Background(),
@@ -337,15 +337,15 @@ func GetBranding(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		utils.Success(c, map[string]interface{}{
-			"business_name":      businessName,
-			"logo_url":           logoURL,
-			"primary_color":      primaryColor,
-			"secondary_color":    secondaryColor,
-			"font":               font,
-			"welcome_message":    welcomeMessage,
+			"business_name":       businessName,
+			"logo_url":            logoURL,
+			"primary_color":       primaryColor,
+			"secondary_color":     secondaryColor,
+			"font":                font,
+			"welcome_message":     welcomeMessage,
 			"idle_background_url": idleBackgroundURL,
-			"email_design":       emailDesign,
-			"social_links":       socialLinks,
+			"email_design":        emailDesign,
+			"social_links":        socialLinks,
 		})
 	}
 }

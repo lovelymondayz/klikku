@@ -28,13 +28,13 @@ func AdminListMerchants(db *pgxpool.Pool) gin.HandlerFunc {
 				continue
 			}
 			merchants = append(merchants, map[string]interface{}{
-				"id":                 id,
-				"business_name":      businessName,
-				"slug":               slug,
-				"logo_url":           logoURL,
-				"primary_color":      primaryColor,
+				"id":                  id,
+				"business_name":       businessName,
+				"slug":                slug,
+				"logo_url":            logoURL,
+				"primary_color":       primaryColor,
 				"subscription_status": subscriptionStatus,
-				"created_at":         createdAt,
+				"created_at":          createdAt,
 			})
 		}
 
@@ -95,9 +95,9 @@ func AdminUpdateMerchant(db *pgxpool.Pool) gin.HandlerFunc {
 		id := c.Param("id")
 
 		var req struct {
-			BusinessName      string `json:"business_name"`
+			BusinessName       string `json:"business_name"`
 			SubscriptionStatus string `json:"subscription_status"`
-			PrimaryColor      string `json:"primary_color"`
+			PrimaryColor       string `json:"primary_color"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			utils.Error(c, 400, "invalid request body")
@@ -180,13 +180,13 @@ func AdminGetPlatformAnalytics(db *pgxpool.Pool) gin.HandlerFunc {
 		db.QueryRow(context.Background(), "SELECT COALESCE(SUM(amount), 0) FROM payments").Scan(&revenue)
 
 		utils.Success(c, map[string]interface{}{
-			"merchants":     merchants,
+			"merchants":      merchants,
 			"active_devices": activeDevices,
 			"total_sessions": totalSessions,
-			"photos":        photos,
-			"prints":        prints,
-			"emails":        emails,
-			"revenue":       revenue,
+			"photos":         photos,
+			"prints":         prints,
+			"emails":         emails,
+			"revenue":        revenue,
 		})
 	}
 }

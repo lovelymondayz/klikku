@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
-	"klikku/internal/config"
 	"golang.org/x/crypto/bcrypt"
+	"klikku/internal/config"
 )
 
 func InitDB(cfg *config.Config) (*pgxpool.Pool, error) {
