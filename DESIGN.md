@@ -25,6 +25,8 @@ Inherits the fleet design system (`/root/hermes/meta/DESIGN.md`). This file reco
 | `text-count` | 8rem: the countdown, read from about two metres |
 | `aspect-frame` | 4 / 3, one frame of the strip |
 
+Buttons are pills (`rounded-full`), kept from before the rebrand and used for every button. Inputs use `md`.
+
 ## Merchant branding
 
 The primary tokens are CSS variables (`--c-primary` and so on), as are `--font-display` and `--font-body`. `brandVars()` in `src/lib/brand.ts` sets them on the kiosk root from the merchant's record, so the merchant's colour replaces the red everywhere in the kiosk. The dashboard and admin area keep Klikku's own colours.
