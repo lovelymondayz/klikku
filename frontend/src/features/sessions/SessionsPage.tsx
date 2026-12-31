@@ -46,7 +46,7 @@ export default function SessionsPage() {
               <div className="flex items-center gap-4">
                 <div className="w-16 h-16 bg-surface-alt rounded-md flex items-center justify-center">
                   {s.final_image_url ? (
-                    <img src={s.final_image_url} alt="" className="w-full h-full object-cover rounded-md" />
+                    <img src={`/api/download/${s.id}`} alt="" className="w-full h-full object-cover rounded-md" />
                   ) : (
                     <Camera size={24} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
                   )}

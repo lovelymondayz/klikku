@@ -64,6 +64,8 @@ export default function App() {
         <Route path="analytics" element={<AdminAnalyticsPage />} />
       </Route>
 
+      <Route path="/" element={<Navigate to="/login" replace />} />
+
       {/* Default */}
       <Route path="*" element={<NotFound />} />
     </Routes>

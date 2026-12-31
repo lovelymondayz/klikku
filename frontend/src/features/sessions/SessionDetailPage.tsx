@@ -41,7 +41,7 @@ export default function SessionDetailPage() {
   const id = window.location.pathname.split('/').pop()
 
   const fetchSession = () => {
-    api.get(`/sessions/${id}`).then((res) => {
+    api.get(`/sessions/${id}/detail`).then((res) => {
       const data = res.data.data
       setSession(data.session)
       setPhotos(data.photos || [])
@@ -107,7 +107,7 @@ export default function SessionDetailPage() {
   const handleDelete = async () => {
     if (confirm('Delete this session?')) {
       await api.delete(`/sessions/${id}`)
-      window.location.href = '/sessions'
+      window.location.href = '/dashboard/sessions'
     }
   }
 

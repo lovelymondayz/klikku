@@ -27,7 +27,8 @@ export default function AdminMerchantsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    await api.post('/admin/merchants', form)
+    const slug = form.business_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    await api.post('/admin/merchants', { ...form, slug })
     setShowForm(false)
     setForm({ business_name: '', admin_email: '', admin_password: '', admin_name: '' })
     fetchMerchants()

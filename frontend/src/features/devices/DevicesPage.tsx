@@ -36,7 +36,10 @@ export default function DevicesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    await api.post('/devices', { ...form, printer_config: {} })
+    const { data } = await api.post('/devices', { ...form, printer_config: {} })
+    if (form.current_campaign_id && data.id) {
+      await api.put(`/devices/${data.id}`, { current_campaign_id: form.current_campaign_id })
+    }
     setShowForm(false)
     setForm({ name: '', device_token: '', current_campaign_id: '' })
     fetchDevices()

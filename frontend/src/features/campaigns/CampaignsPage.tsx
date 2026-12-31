@@ -28,7 +28,11 @@ export default function CampaignsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    await api.post('/campaigns', form)
+    await api.post('/campaigns', {
+      ...form,
+      start_date: new Date(`${form.start_date}T00:00:00`).toISOString(),
+      end_date: new Date(`${form.end_date}T23:59:59`).toISOString(),
+    })
     setShowForm(false)
     setForm({ name: '', description: '', start_date: '', end_date: '', status: 'draft' })
     fetchCampaigns()

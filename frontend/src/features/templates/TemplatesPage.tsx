@@ -20,17 +20,6 @@ export default function TemplatesPage() {
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null)
   const [form, setForm] = useState({ name: '', photo_count: 4, price: 0, output_width: 1200, output_height: 1800 })
 
-  if (editingTemplateId !== null) {
-    return (
-      <div className="h-[calc(100vh-200px)]">
-        <TemplateEditor
-          templateId={editingTemplateId}
-          onSave={() => { setEditingTemplateId(null); fetchTemplates() }}
-        />
-      </div>
-    )
-  }
-
   const fetchTemplates = () => {
     api.get('/templates').then((res) => {
       setTemplates(res.data.data || [])
@@ -52,6 +41,17 @@ export default function TemplatesPage() {
       await api.delete(`/templates/${id}`)
       fetchTemplates()
     }
+  }
+
+  if (editingTemplateId !== null) {
+    return (
+      <div className="h-[calc(100vh-200px)]">
+        <TemplateEditor
+          templateId={editingTemplateId}
+          onSave={() => { setEditingTemplateId(null); fetchTemplates() }}
+        />
+      </div>
+    )
   }
 
   return (

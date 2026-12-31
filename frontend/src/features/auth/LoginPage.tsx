@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../stores/authStore'
+import { apiError } from '../../lib/api'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -18,8 +19,7 @@ export default function LoginPage() {
       await login(email, password)
       navigate('/dashboard')
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Invalid credentials'
-      setError(message)
+      setError(apiError(err, 'Sign-in failed. Try again.'))
     } finally {
       setLoading(false)
     }
