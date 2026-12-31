@@ -20,7 +20,7 @@ export default function PaymentScreen() {
     setPaid(true)
 
     // Create session after payment
-    await createSession('demo-token')
+    await createSession()
 
     setTimeout(() => {
       setStep(STEPS.CAPTURE)

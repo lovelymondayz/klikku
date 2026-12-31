@@ -1,18 +1,15 @@
 import { create } from 'zustand'
-import { api } from '../lib/api'
+import axios from 'axios'
+import { api, apiError } from '../lib/api'
 
 export const STEPS = {
   IDLE: 'idle',
   TEMPLATE_SELECT: 'template-select',
   PAYMENT: 'payment',
   CAPTURE: 'capture',
-  REVIEW: 'review',
-  PROCESSING: 'processing',
-  FINAL: 'final',
-  EMAIL_QR: 'email-qr',
   PHOTO_REVIEW: 'photo-review',
+  EMAIL_QR: 'email-qr',
   PROMOTION: 'promotion',
-  DONE: 'done',
 } as const
 
 export interface Template {
@@ -21,202 +18,186 @@ export interface Template {
   photo_count: number
   price: number
   preview_url: string | null
-  layout_config: { output_width: number; output_height: number }
+  output_width: number
+  output_height: number
 }
+
+export interface Merchant {
+  business_name: string
+  logo_url: string | null
+  primary_color: string | null
+  welcome_message: string
+  /** Not returned by the attract endpoint yet; applied as soon as it is. */
+  font?: string
+}
+
+const FALLBACK_MERCHANT: Merchant = {
+  business_name: 'Klikku',
+  logo_url: null,
+  primary_color: null,
+  welcome_message: '',
+}
+
+const FLASH_MS = 160
 
 interface PhotoboothStore {
   currentStep: string
+  deviceToken: string
   sessionID: string | null
-  merchantData: {
-    business_name: string
-    logo_url: string | null
-    primary_color: string
-    welcome_message: string
-  } | null
+  merchantData: Merchant | null
   selectedTemplate: Template | null
   templates: Template[]
+  templatesState: 'loading' | 'ready' | 'signed-out' | 'error'
   capturedPhotos: string[]
-  finalImageURL: string | null
-  email: string
   loading: boolean
   error: string | null
   countdown: number
   isFlashing: boolean
-  customerEmail: string
   downloadUrl: string
-  sessionData: any
-  isLoading: boolean
-  
-  // Actions
+
   setStep: (step: string) => void
-  setMerchantData: (data: any) => void
   selectTemplate: (template: Template) => void
-  addPhoto: (photo: string) => void
-  setEmail: (email: string) => void
   reset: () => void
   setCountdown: (n: number) => void
   triggerFlash: () => void
   clearCapturedPhotos: () => void
   addCapturedPhoto: (photo: string) => void
-  setCustomerEmail: (email: string) => void
-  setLoading: (loading: boolean) => void
-  
-  // API calls
+
   fetchAttractData: (deviceToken: string) => Promise<void>
   fetchTemplates: () => Promise<void>
-  createSession: (deviceToken?: string) => Promise<void>
-  capturePhotos: () => Promise<void>
-  finalizeSession: () => Promise<void>
-  startIdleTimer: () => void
-  getDownloadUrl: () => string
+  createSession: () => Promise<boolean>
+  capturePhotos: () => Promise<boolean>
+  finalizeSession: () => Promise<boolean>
+  sendEmail: (email: string) => Promise<boolean>
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [head, body] = dataUrl.split(',')
+  const mime = head.match(/:(.*?);/)?.[1] || 'image/jpeg'
+  const binary = atob(body)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return new Blob([bytes], { type: mime })
 }
 
 export const usePhotoboothStore = create<PhotoboothStore>((set, get) => ({
   currentStep: STEPS.IDLE,
+  deviceToken: '',
   sessionID: null,
   merchantData: null,
   selectedTemplate: null,
   templates: [],
+  templatesState: 'loading',
   capturedPhotos: [],
-  finalImageURL: null,
-  email: '',
   loading: false,
   error: null,
   countdown: 0,
   isFlashing: false,
-  customerEmail: '',
   downloadUrl: '',
-  sessionData: null,
-  isLoading: false,
 
-  setStep: (step) => set({ currentStep: step }),
-  setMerchantData: (data) => set({ merchantData: data }),
+  setStep: (step) => set({ currentStep: step, error: null }),
   selectTemplate: (template) => set({ selectedTemplate: template }),
-  addPhoto: (photo: string) => set((s) => ({ capturedPhotos: [...s.capturedPhotos, photo] })),
-  setEmail: (email) => set({ email }),
   setCountdown: (n) => set({ countdown: n }),
-  triggerFlash: () => set({ isFlashing: true }),
+  triggerFlash: () => {
+    set({ isFlashing: true })
+    window.setTimeout(() => set({ isFlashing: false }), FLASH_MS)
+  },
   clearCapturedPhotos: () => set({ capturedPhotos: [] }),
-  addCapturedPhoto: (photo: string) => set((s) => ({ capturedPhotos: [...s.capturedPhotos, photo] })),
-  setCustomerEmail: (email) => set({ customerEmail: email }),
-  setLoading: (loading) => set({ loading, isLoading: loading }),
+  addCapturedPhoto: (photo) => set((s) => ({ capturedPhotos: [...s.capturedPhotos, photo] })),
 
-  reset: () => set({
-    currentStep: STEPS.IDLE,
-    sessionID: null,
-    selectedTemplate: null,
-    capturedPhotos: [],
-    finalImageURL: null,
-    email: '',
-    error: null,
-    customerEmail: '',
-    downloadUrl: '',
-    sessionData: null,
-    countdown: 0,
-    isFlashing: false,
-  }),
+  // Clears everything that belongs to one customer, photos included. The merchant and device stay.
+  reset: () =>
+    set({
+      currentStep: STEPS.IDLE,
+      sessionID: null,
+      selectedTemplate: null,
+      capturedPhotos: [],
+      loading: false,
+      error: null,
+      downloadUrl: '',
+      countdown: 0,
+      isFlashing: false,
+    }),
 
   fetchAttractData: async (deviceToken) => {
-    set({ loading: true, isLoading: true, error: null })
+    set({ deviceToken })
     try {
       const { data } = await api.get(`/device/${deviceToken}/attract`)
-      set({ merchantData: data, loading: false, isLoading: false })
-    } catch (err: any) {
-      set({
-        merchantData: {
-          business_name: 'Klikku Photobooth',
-          logo_url: null,
-          primary_color: '#ff6b9d',
-          welcome_message: 'Take fun photos and bring home your memories!',
-        },
-        loading: false,
-        isLoading: false,
-      })
+      set({ merchantData: data.data })
+    } catch {
+      set({ merchantData: FALLBACK_MERCHANT })
     }
   },
 
   fetchTemplates: async () => {
+    set({ templatesState: 'loading' })
     try {
       const { data } = await api.get('/templates')
-      if (data.success && Array.isArray(data.data)) {
-        set({ templates: data.data })
-      }
-    } catch (err: any) {
-      console.error('Failed to fetch templates:', err)
+      set({ templates: data.data || [], templatesState: 'ready' })
+    } catch (err) {
+      const signedOut = axios.isAxiosError(err) && err.response?.status === 401
+      set({ templates: [], templatesState: signedOut ? 'signed-out' : 'error' })
     }
   },
 
-  createSession: async (deviceToken) => {
-    set({ loading: true, isLoading: true, error: null })
+  createSession: async () => {
+    set({ loading: true, error: null })
     try {
-      const { data } = await api.post(`/device/${deviceToken}/session`)
-      set({ sessionID: data.session_id, loading: false, isLoading: false })
-    } catch (err: any) {
-      set({ error: err.response?.data?.error || 'Failed to create session', loading: false, isLoading: false })
+      const { data } = await api.post(`/device/${get().deviceToken}/session`)
+      set({ sessionID: data.session_id, loading: false })
+      return true
+    } catch (err) {
+      set({ error: apiError(err, 'The booth could not start a session.'), loading: false })
+      return false
     }
   },
 
   capturePhotos: async () => {
     const { sessionID, capturedPhotos } = get()
-    if (!sessionID) return
+    if (!sessionID) return false
 
-    set({ loading: true, isLoading: true, error: null })
+    set({ loading: true, error: null })
     try {
       const formData = new FormData()
-      capturedPhotos.forEach((photo, i) => {
-        if (photo.startsWith('data:')) {
-          const arr = photo.split(',')
-          const mimeMatch = arr[0].match(/:(.*?);/)
-          const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg'
-          const bstr = atob(arr[1])
-          const u8arr = new Uint8Array(bstr.length)
-          for (let j = 0; j < bstr.length; j++) {
-            u8arr[j] = bstr.charCodeAt(j)
-          }
-          const blob = new Blob([u8arr], { type: mime })
-          formData.append('photos', blob, `photo_${i}.jpg`)
-        } else {
-          formData.append('photos', photo as any, `photo_${i}.jpg`)
-        }
-      })
-
+      capturedPhotos.forEach((photo, i) => formData.append('photos', dataUrlToBlob(photo), `photo_${i}.jpg`))
       await api.post(`/sessions/${sessionID}/capture`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
-      set({ loading: false, isLoading: false })
-    } catch (err: any) {
-      set({ error: err.response?.data?.error || 'Failed to capture photos', loading: false, isLoading: false })
+      set({ loading: false })
+      return true
+    } catch (err) {
+      set({ error: apiError(err, 'The photos could not be uploaded.'), loading: false })
+      return false
     }
   },
 
   finalizeSession: async () => {
     const { sessionID } = get()
-    if (!sessionID) return
+    if (!sessionID) return false
 
-    set({ loading: true, isLoading: true, error: null, currentStep: STEPS.PROCESSING })
+    set({ loading: true, error: null })
     try {
       const { data } = await api.post(`/sessions/${sessionID}/finalize`)
-      set({
-        finalImageURL: data.final_image_url,
-        downloadUrl: data.download_url,
-        loading: false,
-        isLoading: false,
-        currentStep: STEPS.FINAL,
-      })
-    } catch (err: any) {
-      set({ error: err.response?.data?.error || 'Failed to finalize', loading: false, isLoading: false })
+      set({ downloadUrl: new URL(data.data.download_url, window.location.origin).href, loading: false })
+      return true
+    } catch (err) {
+      set({ error: apiError(err, 'The photo could not be put together.'), loading: false })
+      return false
     }
   },
 
-  startIdleTimer: () => {
-    const timer = setTimeout(() => {
-      get().reset()
-    }, 30000)
-    return () => clearTimeout(timer)
-  },
-
-  getDownloadUrl: () => {
+  sendEmail: async (email) => {
     const { sessionID } = get()
-    return sessionID ? `/api/download/${sessionID}` : ''
+    if (!sessionID) return false
+
+    set({ loading: true, error: null })
+    try {
+      await api.post(`/sessions/${sessionID}/send-email`, { email })
+      set({ loading: false })
+      return true
+    } catch (err) {
+      set({ error: apiError(err, 'The email could not be sent.'), loading: false })
+      return false
+    }
   },
 }))

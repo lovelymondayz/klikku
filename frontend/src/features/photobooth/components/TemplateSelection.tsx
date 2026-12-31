@@ -100,7 +100,7 @@ export default function TemplateSelection() {
                     ? 'bg-primary-subtle text-text'
                     : 'bg-surface-alt text-text-muted'
                 }`}>
-                  {LAYOUT_ICONS[template.layout_config?.output_width > 1000 ? 'strip' : 'square'] || <Camera size={32} />}
+                  {LAYOUT_ICONS[template.output_width > 1000 ? 'strip' : 'square'] || <Camera size={32} />}
                 </div>
 
                 {/* Template name */}

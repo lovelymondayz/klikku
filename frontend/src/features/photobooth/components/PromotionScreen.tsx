@@ -1,17 +1,17 @@
 import React, { useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { usePhotoboothStore, STEPS } from '../../../stores/photoboothStore'
+import { usePhotoboothStore } from '../../../stores/photoboothStore'
 import { Gift, Heart, Star, Instagram, Sparkles } from 'lucide-react'
 
 export default function PromotionScreen() {
-  const { setStep } = usePhotoboothStore()
+  const reset = usePhotoboothStore((s) => s.reset)
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setStep(STEPS.IDLE)
+      reset()
     }, 30000)
     return () => clearTimeout(timer)
-  }, [setStep])
+  }, [reset])
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-primary-subtle p-8">
@@ -29,7 +29,7 @@ export default function PromotionScreen() {
           <Star className="w-10 h-10 text-warning" />
         </div>
         <button
-          onClick={() => setStep(STEPS.IDLE)}
+          onClick={reset}
           className="mt-8 px-6 py-3 bg-surface rounded-lg shadow-md font-semibold"
         >
           Start Over

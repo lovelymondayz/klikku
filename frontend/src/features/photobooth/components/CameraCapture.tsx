@@ -20,7 +20,6 @@ export default function CameraCapture() {
     triggerFlash,
     isFlashing,
     capturePhotos,
-    startIdleTimer,
   } = usePhotoboothStore()
 
   const [captureState, setCaptureState] = useState<CaptureState>('preview')
@@ -59,7 +58,7 @@ export default function CameraCapture() {
   }, [])
 
   const captureSinglePhoto = useCallback(() => {
-    if (!videoRef.current || !canvasRef.current) return null
+    if (!videoRef.current?.videoWidth || !canvasRef.current) return null
 
     const video = videoRef.current
     const canvas = canvasRef.current

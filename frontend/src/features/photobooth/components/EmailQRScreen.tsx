@@ -1,24 +1,25 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { usePhotoboothStore, STEPS } from '../../../stores/photoboothStore'
 import { Mail, QrCode, SkipForward, Send, CheckCircle } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 
 export default function EmailQRScreen() {
-  const { setStep, customerEmail, setCustomerEmail, getDownloadUrl, downloadUrl, sessionData, startIdleTimer } = usePhotoboothStore()
+  const { setStep, finalizeSession, sendEmail, downloadUrl, error } = usePhotoboothStore()
   const [isEmailSent, setIsEmailSent] = useState(false)
-  const [localEmail, setLocalEmail] = useState(customerEmail)
+  const [localEmail, setLocalEmail] = useState('')
+
+  useEffect(() => {
+    finalizeSession()
+  }, [finalizeSession])
 
   const handleEmailSubmit = async () => {
     if (localEmail && localEmail.includes('@')) {
-      setCustomerEmail(localEmail)
-      await getDownloadUrl()
-      setIsEmailSent(true)
+      if (await sendEmail(localEmail)) setIsEmailSent(true)
     }
   }
 
-  const handleSkip = async () => {
-    await getDownloadUrl()
+  const handleSkip = () => {
     setStep(STEPS.PROMOTION)
   }
 
@@ -138,13 +139,13 @@ export default function EmailQRScreen() {
               </div>
 
               <div className="w-48 h-48 mx-auto mb-4 p-4 bg-bg rounded-lg border-2 border-dashed border-border flex items-center justify-center">
-                <QRCodeSVG
-                  value={downloadUrl || `https://klikku.app/download/${sessionData?.session_id || 'demo'}`}
+                {downloadUrl ? <QRCodeSVG
+                  value={downloadUrl}
                   size={160}
                   level="H"
                   includeMargin={false}
-                  fgColor="#ff6b9d"
-                />
+                  fgColor="#1E293B"
+                /> : <p>{error || 'Preparing your photo'}</p>}
               </div>
 
               <p className="text-text-muted text-sm">
