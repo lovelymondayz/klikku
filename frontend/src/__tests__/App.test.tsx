@@ -1,11 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest'
+import html from '../../index.html?raw'
 
-describe('App', () => {
-  it('renders without crashing', () => {
-    expect(true).toBe(true);
-  });
-
-  it('has correct title', () => {
-    expect(document.title).toBeTruthy();
-  });
-});
+describe('index.html', () => {
+  it('names the product and links the favicon', () => {
+    expect(html).toContain('<title>Klikku, photo booth</title>')
+    expect(html).toContain('href="/favicon.svg"')
+  })
+})

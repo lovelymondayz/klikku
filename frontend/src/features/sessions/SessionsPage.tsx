@@ -1,80 +1,47 @@
-import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { Eye, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
-import { Camera, Download, Eye, Trash2 } from 'lucide-react'
-
-interface Session {
-  id: string
-  status: string
-  payment_status: string
-  email: string
-  created_at: string
-  final_image_url: string
-}
+import { toast } from '../../lib/toast'
+import { useGet } from '../../lib/useGet'
+import { Empty, LoadError, Loading, PageHeader } from '../../components/Page'
+import SessionRow, { type Session } from './SessionRow'
 
 export default function SessionsPage() {
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [loading, setLoading] = useState(true)
-  const navigate = useNavigate()
-
-  useEffect(() => {
-    api.get('/sessions').then((res) => {
-      setSessions(res.data.data || [])
-      setLoading(false)
-    })
-  }, [])
+  const { data, setData, loading, error, reload } = useGet<Session[]>('/sessions')
 
   const handleDelete = async (id: string) => {
-    if (confirm('Delete this session?')) {
+    if (!confirm('Delete this session?')) return
+    try {
       await api.delete(`/sessions/${id}`)
-      setSessions(sessions.filter((s) => s.id !== id))
+      setData((data || []).filter((s) => s.id !== id))
+      toast.success('Session deleted')
+    } catch {
+      toast.error('The session was not deleted. Try again.')
     }
   }
 
   return (
     <div>
-      <h1 className="text-3xl font-semibold mb-8">Sessions</h1>
-
+      <PageHeader title="Sessions" description="The 50 most recent visits to your booths." />
       {loading ? (
-        <p className="text-text-muted">Loading...</p>
-      ) : sessions.length === 0 ? (
-        <p className="text-text-muted">No sessions yet.</p>
+        <Loading what="sessions" />
+      ) : error ? (
+        <LoadError what="sessions" message={error} onRetry={reload} />
+      ) : !data?.length ? (
+        <Empty title="No sessions yet">Each time someone starts the booth, their session is listed here.</Empty>
       ) : (
-        <div className="space-y-3">
-          {sessions.map((s) => (
-            <div key={s.id} className="card flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-surface-alt rounded-md flex items-center justify-center">
-                  {s.final_image_url ? (
-                    <img src={`/api/download/${s.id}`} alt="" className="w-full h-full object-cover rounded-md" />
-                  ) : (
-                    <Camera size={24} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
-                  )}
-                </div>
-                <div>
-                  <p className="font-medium">{s.id.slice(0, 8)}...</p>
-                  <p className="text-sm text-text-muted">{new Date(s.created_at).toLocaleString()}</p>
-                  <div className="flex gap-2 mt-1">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${s.status === 'COMPLETED' ? 'bg-success-subtle text-text' : 'bg-warning-subtle text-text'}`}>
-                      {s.status}
-                    </span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${s.payment_status === 'PAID' ? 'bg-success-subtle text-text' : 'bg-surface-alt text-text-muted'}`}>
-                      {s.payment_status}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => navigate(`/dashboard/sessions/${s.id}`)} className="p-2 hover:bg-surface-alt rounded-lg">
-                  <Eye size={18} />
-                </button>
-                <button onClick={() => handleDelete(s.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            </div>
+        <ul className="divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
+          {data.map((s) => (
+            <SessionRow key={s.id} session={s}>
+              <Link to={`/dashboard/sessions/${s.id}`} aria-label={`Open session ${s.id.slice(0, 8)}`} className="icon-btn">
+                <Eye size={20} strokeWidth={1.5} aria-hidden="true" />
+              </Link>
+              <button onClick={() => handleDelete(s.id)} aria-label={`Delete session ${s.id.slice(0, 8)}`} className="icon-btn hover:bg-danger-subtle hover:text-danger-strong">
+                <Trash2 size={20} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </SessionRow>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

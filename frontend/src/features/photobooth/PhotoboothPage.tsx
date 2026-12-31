@@ -1,6 +1,7 @@
-import React from 'react'
-import { AnimatePresence } from 'framer-motion'
+import { useEffect } from 'react'
+import { useParams } from 'react-router-dom'
 import { usePhotoboothStore, STEPS } from '../../stores/photoboothStore'
+import { brandVars } from '../../lib/brand'
 import AttractScreen from './components/AttractScreen'
 import TemplateSelection from './components/TemplateSelection'
 import PaymentScreen from './components/PaymentScreen'
@@ -9,20 +10,32 @@ import PhotoReview from './components/PhotoReview'
 import EmailQRScreen from './components/EmailQRScreen'
 import PromotionScreen from './components/PromotionScreen'
 
+const SCREENS: Record<string, () => JSX.Element | null> = {
+  [STEPS.IDLE]: AttractScreen,
+  [STEPS.TEMPLATE_SELECT]: TemplateSelection,
+  [STEPS.PAYMENT]: PaymentScreen,
+  [STEPS.CAPTURE]: CameraCapture,
+  [STEPS.PHOTO_REVIEW]: PhotoReview,
+  [STEPS.EMAIL_QR]: EmailQRScreen,
+  [STEPS.PROMOTION]: PromotionScreen,
+}
+
 export default function PhotoboothPage() {
-  const { currentStep } = usePhotoboothStore()
+  const { deviceToken = '' } = useParams()
+  const { currentStep, merchantData, fetchAttractData } = usePhotoboothStore()
+
+  useEffect(() => {
+    fetchAttractData(deviceToken)
+  }, [deviceToken, fetchAttractData])
+
+  const Screen = SCREENS[currentStep] || AttractScreen
 
   return (
-    <div className="w-full h-full bg-surface overflow-hidden">
-      <AnimatePresence mode="wait">
-        {currentStep === STEPS.IDLE && <AttractScreen key={STEPS.IDLE} />}
-        {currentStep === STEPS.TEMPLATE_SELECT && <TemplateSelection key={STEPS.TEMPLATE_SELECT} />}
-        {currentStep === STEPS.PAYMENT && <PaymentScreen key={STEPS.PAYMENT} />}
-        {currentStep === STEPS.CAPTURE && <CameraCapture key={STEPS.CAPTURE} />}
-        {currentStep === STEPS.PHOTO_REVIEW && <PhotoReview key={STEPS.PHOTO_REVIEW} />}
-        {currentStep === STEPS.EMAIL_QR && <EmailQRScreen key={STEPS.EMAIL_QR} />}
-        {currentStep === STEPS.PROMOTION && <PromotionScreen key={STEPS.PROMOTION} />}
-      </AnimatePresence>
+    <div
+      className="h-full w-full overflow-hidden bg-bg font-body"
+      style={brandVars(merchantData?.primary_color, merchantData?.font)}
+    >
+      <Screen key={currentStep} />
     </div>
   )
 }

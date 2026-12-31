@@ -1,6 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { api } from '../../lib/api'
-import { Save, Plus, Trash2, Move, Image, Type, RotateCcw } from 'lucide-react'
+import { api, apiError } from '../../lib/api'
+import { Trash2, Type } from 'lucide-react'
+import { toast } from '../../lib/toast'
+import { plural } from '../../lib/format'
+import { PageHeader } from '../../components/Page'
+
+const NUDGE = 10
 
 interface PhotoSlot {
   id: string
@@ -49,6 +54,8 @@ export default function TemplateEditor({ templateId, onSave }: TemplateEditorPro
         setTemplate(data)
         if (data.layout_config?.photoSlots) {
           setPhotoSlots(data.layout_config.photoSlots)
+        } else {
+          initDefaultSlots(data.photo_count)
         }
         if (data.layout_config?.textOverlays) {
           setTextOverlays(data.layout_config.textOverlays)
@@ -126,11 +133,11 @@ export default function TemplateEditor({ templateId, onSave }: TemplateEditorPro
   const addTextOverlay = () => {
     const newText: TextOverlay = {
       id: `text_${Date.now()}`,
-      text: 'Your Text Here',
+      text: 'Your text',
       x: 100,
       y: 100,
       fontSize: 24,
-      color: '#ffffff',
+      color: '#1e293b',
     }
     setTextOverlays(prev => [...prev, newText])
   }
@@ -168,179 +175,153 @@ export default function TemplateEditor({ templateId, onSave }: TemplateEditorPro
       } else {
         await api.post('/templates', payload)
       }
+      toast.success('Template saved')
       onSave()
     } catch (err) {
-      console.error('Save failed:', err)
+      toast.error(apiError(err, 'The template was not saved. Try again.'))
     } finally {
       setSaving(false)
     }
   }
 
+  const nudge = (e: React.KeyboardEvent, id: string, type: 'slot' | 'text') => {
+    const step = { ArrowLeft: [-NUDGE, 0], ArrowRight: [NUDGE, 0], ArrowUp: [0, -NUDGE], ArrowDown: [0, NUDGE] }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const move = <T extends { id: string; x: number; y: number }>(item: T): T =>
+      item.id === id ? { ...item, x: item.x + step[0], y: item.y + step[1] } : item
+    if (type === 'slot') setPhotoSlots((prev) => prev.map(move))
+    else setTextOverlays((prev) => prev.map(move))
+  }
+
+  const text = textOverlays.find((t) => t.id === selectedText)
+
   return (
-    <div className="flex h-full">
-      {/* Canvas Area */}
-      <div className="flex-1 flex items-center justify-center bg-surface-alt p-8">
-        <div
-          ref={canvasRef}
-          className="relative bg-surface shadow-md"
-          style={{
-            width: 500,
-            height: 750,
-            backgroundColor: template.background_color,
-          }}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-        >
-          {/* Photo Slots */}
-          {photoSlots.map((slot) => (
-            <div
-              key={slot.id}
-              className={`absolute border-2 border-dashed flex items-center justify-center cursor-move ${
-                selectedSlot === slot.id ? 'border-primary bg-primary/10' : 'border-border bg-bg'
-              }`}
-              style={{
-                left: slot.x,
-                top: slot.y,
-                width: slot.width,
-                height: slot.height,
-                transform: `rotate(${slot.rotation}deg)`,
-              }}
-              onMouseDown={(e) => handleMouseDown(e, slot.id, 'slot')}
-            >
-              <Move size={24} className="text-text-subtle" />
-              {selectedSlot === slot.id && (
-                <button
-                  onClick={() => deleteSlot(slot.id)}
-                  className="absolute -top-2 -right-2 w-6 h-6 bg-danger text-text rounded-full flex items-center justify-center"
-                >
-                  <Trash2 size={12} />
-                </button>
-              )}
-            </div>
-          ))}
+    <div>
+      <PageHeader title="Edit template" description="Drag a frame or text, or select it and use the arrow keys." />
+      {/* PUT /templates/:id only stores these two fields. */}
+      <p className="mb-6 rounded-lg border border-warning-strong bg-warning-subtle p-4">
+        Saving keeps the name and the number of photos. Positions, text and background are not stored yet.
+      </p>
 
-          {/* Text Overlays */}
-          {textOverlays.map((text) => (
-            <div
-              key={text.id}
-              className={`absolute cursor-move ${
-                selectedText === text.id ? 'ring-2 ring-primary' : ''
-              }`}
-              style={{
-                left: text.x,
-                top: text.y,
-                fontSize: text.fontSize,
-                color: text.color,
-              }}
-              onMouseDown={(e) => handleMouseDown(e, text.id, 'text')}
-            >
-              {text.text}
-              {selectedText === text.id && (
-                <button
-                  onClick={() => deleteText(text.id)}
-                  className="absolute -top-2 -right-2 w-6 h-6 bg-danger text-text rounded-full flex items-center justify-center"
-                >
-                  <Trash2 size={12} />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Sidebar */}
-      <div className="w-80 bg-surface border-l border-border p-6 overflow-y-auto">
-        <h2 className="text-xl font-semibold mb-6">Template Editor</h2>
-
-        {/* Template Name */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-text mb-2">Template Name</label>
-          <input
-            className="input"
-            value={template.name}
-            onChange={(e) => setTemplate({ ...template, name: e.target.value })}
-            placeholder="e.g., Classic Strip"
-          />
-        </div>
-
-        {/* Photo Count */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-text mb-2">Photo Count</label>
-          <select
-            className="input"
-            value={template.photo_count}
-            onChange={(e) => {
-              const count = parseInt(e.target.value)
-              setTemplate({ ...template, photo_count: count })
-              initDefaultSlots(count)
-            }}
+      <div className="flex flex-col gap-6 xl:flex-row">
+        <div className="min-w-0 flex-1 overflow-auto rounded-xl border border-border bg-surface-alt p-4 md:p-8">
+          <div
+            ref={canvasRef}
+            className="relative mx-auto touch-none bg-surface shadow-md"
+            style={{ width: 500, height: 750, backgroundColor: template.background_color }}
+            onPointerMove={handleMouseMove}
+            onPointerUp={handleMouseUp}
+            onPointerLeave={handleMouseUp}
           >
-            {[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} photos</option>)}
-          </select>
-        </div>
+            {photoSlots.map((slot, i) => (
+              <div
+                key={slot.id}
+                tabIndex={0}
+                role="button"
+                aria-label={`Photo frame ${i + 1}`}
+                aria-pressed={selectedSlot === slot.id}
+                className={`absolute flex cursor-move items-center justify-center border-2 text-2xl font-semibold ${
+                  selectedSlot === slot.id ? 'border-primary-ink bg-primary-subtle text-primary-ink' : 'border-border-strong bg-surface-alt text-text'
+                }`}
+                style={{ left: slot.x, top: slot.y, width: slot.width, height: slot.height, transform: `rotate(${slot.rotation}deg)` }}
+                onPointerDown={(e) => handleMouseDown(e, slot.id, 'slot')}
+                onFocus={() => {
+                  setSelectedSlot(slot.id)
+                  setSelectedText(null)
+                }}
+                onKeyDown={(e) => nudge(e, slot.id, 'slot')}
+              >
+                {i + 1}
+              </div>
+            ))}
 
-        {/* Background Color */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-text mb-2">Background Color</label>
-          <input
-            type="color"
-            className="w-full h-10 rounded-lg border border-border"
-            value={template.background_color}
-            onChange={(e) => setTemplate({ ...template, background_color: e.target.value })}
-          />
-        </div>
-
-        {/* Add Text Button */}
-        <div className="mb-6">
-          <button onClick={addTextOverlay} className="btn-secondary w-full flex items-center justify-center gap-2">
-            <Type size={18} /> Add Text Overlay
-          </button>
-        </div>
-
-        {/* Selected Text Properties */}
-        {selectedText && (
-          <div className="mb-6 p-4 bg-bg rounded-md">
-            <h3 className="font-semibold mb-3">Text Properties</h3>
-            <input
-              className="input mb-3"
-              value={textOverlays.find(t => t.id === selectedText)?.text || ''}
-              onChange={(e) => updateText(selectedText, { text: e.target.value })}
-              placeholder="Enter text"
-            />
-            <div className="flex gap-3">
-              <input
-                type="number"
-                className="input w-1/2"
-                value={textOverlays.find(t => t.id === selectedText)?.fontSize || 24}
-                onChange={(e) => updateText(selectedText, { fontSize: parseInt(e.target.value) })}
-                placeholder="Size"
-              />
-              <input
-                type="color"
-                className="w-1/2 h-10 rounded-lg border border-border"
-                value={textOverlays.find(t => t.id === selectedText)?.color || '#ffffff'}
-                onChange={(e) => updateText(selectedText, { color: e.target.value })}
-              />
-            </div>
+            {textOverlays.map((t) => (
+              <div
+                key={t.id}
+                tabIndex={0}
+                role="button"
+                aria-label={`Text: ${t.text}`}
+                aria-pressed={selectedText === t.id}
+                className={`absolute cursor-move ${selectedText === t.id ? 'outline outline-2 outline-primary-ink' : ''}`}
+                style={{ left: t.x, top: t.y, fontSize: t.fontSize, color: t.color }}
+                onPointerDown={(e) => handleMouseDown(e, t.id, 'text')}
+                onFocus={() => {
+                  setSelectedText(t.id)
+                  setSelectedSlot(null)
+                }}
+                onKeyDown={(e) => nudge(e, t.id, 'text')}
+              >
+                {t.text}
+              </div>
+            ))}
           </div>
-        )}
+        </div>
 
-        {/* Actions */}
-        <div className="space-y-3">
-          <button
-            onClick={handleSave}
-            disabled={saving || !template.name}
-            className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50"
-          >
-            <Save size={18} /> {saving ? 'Saving...' : 'Save Template'}
+        <div className="card space-y-5 self-start xl:w-80">
+          <div>
+            <label htmlFor="e-name" className="label">Name</label>
+            <input id="e-name" className="input" value={template.name} onChange={(e) => setTemplate({ ...template, name: e.target.value })} />
+          </div>
+          <div>
+            <label htmlFor="e-count" className="label">Photos</label>
+            <select
+              id="e-count"
+              className="input"
+              value={template.photo_count}
+              onChange={(e) => {
+                const count = parseInt(e.target.value)
+                setTemplate({ ...template, photo_count: count })
+                initDefaultSlots(count)
+              }}
+            >
+              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{plural(n, 'photo')}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="e-bg" className="label">Background</label>
+            <input id="e-bg" type="color" className="color-input" value={template.background_color || '#ffffff'} onChange={(e) => setTemplate({ ...template, background_color: e.target.value })} />
+          </div>
+
+          {selectedSlot && (
+            <button onClick={() => deleteSlot(selectedSlot)} className="btn-danger w-full">
+              <Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /> Remove selected frame
+            </button>
+          )}
+
+          <button onClick={addTextOverlay} className="btn-outline w-full">
+            <Type size={20} strokeWidth={1.5} aria-hidden="true" /> Add text
           </button>
-          <button
-            onClick={onSave}
-            className="btn-secondary w-full flex items-center justify-center gap-2"
-          >
-            <RotateCcw size={18} /> Cancel
-          </button>
+
+          {text && (
+            <fieldset className="space-y-3 border-t border-border pt-4">
+              <legend className="sr-only">Selected text</legend>
+              <div>
+                <label htmlFor="e-text" className="label">Text</label>
+                <input id="e-text" className="input" value={text.text} onChange={(e) => updateText(text.id, { text: e.target.value })} />
+              </div>
+              <div className="flex gap-3">
+                <div className="flex-1">
+                  <label htmlFor="e-size" className="label">Size</label>
+                  <input id="e-size" type="number" min={8} className="input" value={text.fontSize} onChange={(e) => updateText(text.id, { fontSize: parseInt(e.target.value) || 8 })} />
+                </div>
+                <div>
+                  <label htmlFor="e-color" className="label">Colour</label>
+                  <input id="e-color" type="color" className="color-input" value={text.color} onChange={(e) => updateText(text.id, { color: e.target.value })} />
+                </div>
+              </div>
+              <button onClick={() => deleteText(text.id)} className="btn-danger w-full">
+                <Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /> Remove text
+              </button>
+            </fieldset>
+          )}
+
+          <div className="space-y-3 border-t border-border pt-5">
+            <button onClick={handleSave} disabled={saving || !template.name} className="btn-primary w-full">
+              {saving ? 'Saving' : 'Save template'}
+            </button>
+            <button onClick={onSave} className="btn-outline w-full">Cancel</button>
+          </div>
         </div>
       </div>
     </div>

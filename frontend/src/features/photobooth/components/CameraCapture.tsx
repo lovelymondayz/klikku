@@ -1,14 +1,17 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Camera, CameraOff } from 'lucide-react'
 import { usePhotoboothStore, STEPS } from '../../../stores/photoboothStore'
-import { Camera, RefreshCw, X } from 'lucide-react'
+import PhotoStrip from '../../../components/PhotoStrip'
+import KioskShell from './KioskShell'
 
-type CaptureState = 'preview' | 'countdown' | 'review'
+const COUNT_FROM = 3
+const NEXT_SHOT_DELAY_MS = 700
 
 export default function CameraCapture() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const timerRef = useRef<number>()
   const {
     setStep,
     selectedTemplate,
@@ -19,284 +22,149 @@ export default function CameraCapture() {
     setCountdown,
     triggerFlash,
     isFlashing,
-    capturePhotos,
   } = usePhotoboothStore()
 
-  const [captureState, setCaptureState] = useState<CaptureState>('preview')
-  const [currentShot, setCurrentShot] = useState(0)
-  const [cameraError, setCameraError] = useState<string | null>(null)
+  const [counting, setCounting] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [cameraError, setCameraError] = useState(false)
 
-  const totalPhotos = selectedTemplate?.photo_count || 4
+  const total = selectedTemplate?.photo_count || 4
+  const shot = capturedPhotos.length
 
-  // Start camera
-  useEffect(() => {
-    async function startCamera() {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: 'user',
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        })
-        streamRef.current = stream
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-        }
-      } catch {
-        setCameraError('Camera not available. Using demo mode.')
-      }
-    }
-    startCamera()
-
-    return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop())
-      }
+  const startCamera = useCallback(async () => {
+    setCameraError(false)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      streamRef.current = stream
+      if (videoRef.current) videoRef.current.srcObject = stream
+    } catch {
+      setCameraError(true)
     }
   }, [])
 
-  const captureSinglePhoto = useCallback(() => {
-    if (!videoRef.current?.videoWidth || !canvasRef.current) return null
+  useEffect(() => {
+    clearCapturedPhotos()
+    startCamera()
+    return () => {
+      window.clearInterval(timerRef.current)
+      window.clearTimeout(timerRef.current)
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+    }
+  }, [startCamera, clearCapturedPhotos])
 
+  const takePhoto = () => {
     const video = videoRef.current
     const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!video?.videoWidth || !canvas || !ctx) return
+
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-
-    // Mirror the image (selfie mode)
+    // Mirrored, so the photo matches what people saw on the screen.
     ctx.translate(canvas.width, 0)
     ctx.scale(-1, 1)
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+    addCapturedPhoto(canvas.toDataURL('image/jpeg', 0.9))
+  }
 
-    return canvas.toDataURL('image/jpeg', 0.9)
-  }, [])
-
-  const runCountdown = useCallback(() => {
-    setCaptureState('countdown')
-    setCountdown(3)
-
-    let count = 3
-    const interval = setInterval(() => {
+  const runCountdown = () => {
+    setCounting(true)
+    let count = COUNT_FROM
+    setCountdown(count)
+    timerRef.current = window.setInterval(() => {
       count--
       setCountdown(count)
+      if (count > 0) return
 
-      if (count === 0) {
-        clearInterval(interval)
-        // Capture
-        triggerFlash()
-        const photoData = captureSinglePhoto()
-        if (photoData) {
-          addCapturedPhoto(photoData)
-        }
-
-        setTimeout(() => {
-          if (currentShot + 1 >= totalPhotos) {
-            setCaptureState('review')
-          } else {
-            setCurrentShot((prev) => prev + 1)
-            setCaptureState('preview')
-          }
-        }, 500)
-      }
+      window.clearInterval(timerRef.current)
+      takePhoto()
+      triggerFlash()
+      const last = usePhotoboothStore.getState().capturedPhotos.length >= total
+      timerRef.current = window.setTimeout(() => {
+        setCounting(false)
+        if (last) setStep(STEPS.PHOTO_REVIEW)
+      }, NEXT_SHOT_DELAY_MS)
     }, 1000)
-  }, [captureSinglePhoto, triggerFlash, addCapturedPhoto, currentShot, totalPhotos])
-
-  const handleRetake = () => {
-    clearCapturedPhotos()
-    setCurrentShot(0)
-    setCaptureState('preview')
   }
 
-  const handleContinue = async () => {
-    await capturePhotos()
-    setStep(STEPS.PHOTO_REVIEW)
-  }
-
-  const handleBack = () => {
-    setStep(STEPS.PAYMENT)
-  }
-
-  if (!selectedTemplate) {
-    setStep(STEPS.TEMPLATE_SELECT)
-    return null
-  }
+  const frames = Array.from({ length: total }, (_, i) =>
+    capturedPhotos[i] ? (
+      <img key={i} src={capturedPhotos[i]} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+    ) : (
+      i + 1
+    ),
+  )
 
   return (
-    <motion.div
-      className="relative w-full h-full overflow-hidden bg-black"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.4 }}
+    <KioskShell
+      step={2}
+      title={shot < total ? `Photo ${shot + 1} of ${total}` : 'All photos taken'}
+      onBack={() => setStep(STEPS.PAYMENT)}
+      footer={
+        <button
+          onClick={runCountdown}
+          disabled={counting || !ready || cameraError}
+          className="btn-primary btn-kiosk w-full"
+        >
+          <Camera size={24} strokeWidth={1.5} aria-hidden="true" />
+          {counting ? 'Look at the camera' : shot === 0 ? 'Take the first photo' : 'Take the next photo'}
+        </button>
+      }
     >
-      {/* Camera preview */}
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted
-        className="absolute inset-0 w-full h-full object-cover -scale-x-100"
-      />
-
-      {/* Hidden canvas for capture */}
-      <canvas ref={canvasRef} className="hidden" />
-
-      {/* Flash effect */}
-      <AnimatePresence>
-        {isFlashing && (
-          <motion.div
-            className="absolute inset-0 bg-surface z-50"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
+      <div className="flex flex-1 flex-col gap-4 landscape:flex-row">
+        <div className="relative flex min-h-48 flex-1 items-center justify-center overflow-hidden rounded-lg bg-text">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            onLoadedMetadata={() => setReady(true)}
+            className="absolute inset-0 h-full w-full -scale-x-100 object-contain"
           />
-        )}
-      </AnimatePresence>
+          <canvas ref={canvasRef} className="hidden" />
 
-      {/* Camera error overlay */}
-      {cameraError && (
-        <div className="absolute inset-0 bg-surface flex items-center justify-center">
-          <div className="text-center">
-            <Camera size={64} className="mx-auto text-text-muted mb-4" />
-            <p className="text-text-subtle text-lg">{cameraError}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Countdown overlay */}
-      <AnimatePresence>
-        {captureState === 'countdown' && (
-          <motion.div
-            className="absolute inset-0 flex items-center justify-center z-40"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <motion.div
-              key={countdown}
-              className="text-9xl font-semibold text-text drop-shadow-md"
-              initial={{ scale: 2, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.5, opacity: 0 }}
-              transition={{ duration: 0.3 }}
+          {counting && countdown > 0 && (
+            <div
+              role="status"
+              className="absolute left-1/2 top-3 -translate-x-1/2 rounded-xl bg-primary px-8 font-display text-count font-semibold text-on-primary"
             >
-              {countdown || <Camera size={96} strokeWidth={1.5} aria-hidden="true" />}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Top bar - progress */}
-      <div className="absolute top-0 left-0 right-0 p-4 z-30">
-        <div className="flex items-center justify-between">
-          <motion.button
-            onClick={handleBack}
-            className="w-12 h-12 rounded-full bg-surface-alt  flex items-center justify-center"
-            whileTap={{ scale: 0.9 }}
-          >
-            <X size={24} className="text-text" />
-          </motion.button>
-
-          <div className="flex items-center gap-2">
-            {Array.from({ length: totalPhotos }).map((_, i) => (
-              <motion.div
-                key={i}
-                className={`w-3 h-3 rounded-full ${
-                  i < capturedPhotos.length
-                    ? 'bg-primary'
-                    : i === currentShot
-                    ? 'bg-surface'
-                    : 'bg-surface/30'
-                }`}
-                animate={i === currentShot ? { scale: [1, 1.3, 1] } : {}}
-                transition={{ duration: 1, repeat: Infinity }}
-              />
-            ))}
-          </div>
-
-          <div className="w-12" />
-        </div>
-      </div>
-
-      {/* Preview of captured photos */}
-      {capturedPhotos.length > 0 && (
-        <div className="absolute bottom-32 left-4 right-4 z-30">
-          <div className="flex gap-2 overflow-x-auto pb-2">
-            {capturedPhotos.map((photo, i) => (
-              <motion.div
-                key={i}
-                className="flex-shrink-0 w-16 h-16 rounded-md overflow-hidden border-2 border-white/50 shadow-md"
-                initial={{ scale: 0, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                transition={{ type: 'spring', stiffness: 300, delay: i * 0.05 }}
-              >
-                <img src={photo} alt={`Shot ${i + 1}`} className="w-full h-full object-cover" />
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Bottom controls */}
-      <div className="absolute bottom-0 left-0 right-0 p-6 z-30">
-        {captureState === 'preview' && (
-          <motion.div
-            className="flex flex-col items-center gap-4"
-            initial={{ y: 30, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-          >
-            <p className="text-text text-lg font-medium drop-shadow-md">
-              Photo {currentShot + 1} of {totalPhotos} — Get ready!
-            </p>
-            <motion.button
-              onClick={runCountdown}
-              className="w-20 h-20 rounded-full bg-surface shadow-md flex items-center justify-center"
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
-            >
-              <div className="w-16 h-16 rounded-full border-4 border-primary flex items-center justify-center">
-                <Camera size={28} className="text-primary-active" />
-              </div>
-            </motion.button>
-          </motion.div>
-        )}
-
-        {captureState === 'review' && (
-          <motion.div
-            className="flex flex-col items-center gap-4"
-            initial={{ y: 30, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            <p className="text-text text-lg font-medium drop-shadow-md">
-              All done! {totalPhotos} photos captured
-            </p>
-            <div className="flex gap-4">
-              <motion.button
-                onClick={handleRetake}
-                className="px-6 py-4 rounded-lg bg-surface/20  text-text font-semibold flex items-center gap-2"
-                whileTap={{ scale: 0.95 }}
-              >
-                <RefreshCw size={20} />
-                Retake All
-              </motion.button>
-              <motion.button
-                onClick={handleContinue}
-                className="px-8 py-4 rounded-lg bg-primary text-text font-semibold shadow-md flex items-center gap-2"
-                whileTap={{ scale: 0.95 }}
-              >
-                Continue
-              </motion.button>
+              {countdown}
             </div>
-          </motion.div>
-        )}
+          )}
+
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 bg-surface transition-opacity duration-fast ${
+              isFlashing ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+
+          {cameraError && (
+            <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-surface-alt p-6 text-center">
+              <CameraOff size={40} strokeWidth={1.5} aria-hidden="true" />
+              <div>
+                <h2 className="text-xl font-semibold">The camera is not available</h2>
+                <p className="mt-1">Check that it is plugged in and that this browser may use it.</p>
+              </div>
+              <button onClick={startCamera} className="btn-outline">
+                Try the camera again
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="overflow-x-auto landscape:w-32 landscape:overflow-visible">
+          <PhotoStrip
+            frames={frames}
+            current={shot}
+            direction="row"
+            className="min-w-full landscape:min-w-0 landscape:flex-col [&>li]:min-w-14"
+          />
+        </div>
       </div>
-    </motion.div>
+    </KioskShell>
   )
 }

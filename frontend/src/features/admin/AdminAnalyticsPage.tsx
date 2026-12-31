@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
-import { api } from '../../lib/api'
-import { Users, Camera, Image, Printer, Mail, DollarSign } from 'lucide-react'
+import { useGet } from '../../lib/useGet'
+import { plural, rupiah } from '../../lib/format'
+import { LoadError, Loading, PageHeader } from '../../components/Page'
+import CountStrip from '../../components/CountStrip'
 
 interface Analytics {
   merchants: number
@@ -13,46 +14,34 @@ interface Analytics {
 }
 
 export default function AdminAnalyticsPage() {
-  const [data, setData] = useState<Analytics | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { data, loading, error, reload } = useGet<Analytics>('/admin/analytics')
 
-  useEffect(() => {
-    api.get('/admin/analytics').then((res) => {
-      setData(res.data.data)
-      setLoading(false)
-    })
-  }, [])
-
-  if (loading) return <p className="text-text-subtle">Loading...</p>
-
-  const stats = [
-    { label: 'Merchants', value: data?.merchants || 0, icon: Users },
-    { label: 'Active Devices', value: data?.active_devices || 0, icon: Camera },
-    { label: 'Sessions', value: data?.total_sessions || 0, icon: Camera },
-    { label: 'Photos', value: data?.photos || 0, icon: Image },
-    { label: 'Prints', value: data?.prints || 0, icon: Printer },
-    { label: 'Emails', value: data?.emails || 0, icon: Mail },
-    { label: 'Revenue', value: `Rp ${(data?.revenue || 0).toLocaleString()}`, icon: DollarSign },
-  ]
+  if (loading) return <Loading what="the totals" />
+  if (error || !data) return <LoadError what="the totals" message={error || ''} onRetry={reload} />
 
   return (
     <div>
-      <h1 className="text-3xl font-semibold mb-8">Platform Analytics</h1>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {stats.map((stat) => {
-          const Icon = stat.icon
-          return (
-            <div key={stat.label} className="bg-surface rounded-xl border border-border shadow-sm p-6">
-              <div className="w-12 h-12 bg-primary-subtle rounded-lg flex items-center justify-center mb-4">
-                <Icon className="text-text" size={24} strokeWidth={1.5} aria-hidden="true" />
-              </div>
-              <p className="text-2xl font-semibold">{stat.value}</p>
-              <p className="text-sm text-text-muted">{stat.label}</p>
-            </div>
-          )
-        })}
-      </div>
+      <PageHeader title="Totals" description="Everything on the platform since the start." />
+      <CountStrip
+        counts={[
+          { label: 'Sessions', value: data.total_sessions },
+          { label: 'Photos', value: data.photos },
+          { label: 'Print jobs', value: data.prints },
+          { label: 'Emails', value: data.emails },
+        ]}
+      />
+      <dl className="mt-8 divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
+        {[
+          ['Merchants', plural(data.merchants, 'merchant')],
+          ['Devices marked online', plural(data.active_devices, 'device')],
+          ['Payments recorded', rupiah(data.revenue)],
+        ].map(([label, value]) => (
+          <div key={label} className="flex flex-wrap justify-between gap-x-6 gap-y-1 p-4 md:p-5">
+            <dt className="text-text-muted">{label}</dt>
+            <dd className="font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

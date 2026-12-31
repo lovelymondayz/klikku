@@ -1,6 +1,10 @@
-import React, { useEffect, useState } from 'react'
-import { api } from '../../lib/api'
-import { Plus, Trash2, Edit2 } from 'lucide-react'
+import React, { useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { api, apiError } from '../../lib/api'
+import { toast } from '../../lib/toast'
+import { useGet } from '../../lib/useGet'
+import { day, statusLabel } from '../../lib/format'
+import { Empty, LoadError, Loading, PageHeader, Status } from '../../components/Page'
 
 interface Merchant {
   id: string
@@ -10,82 +14,109 @@ interface Merchant {
   created_at: string
 }
 
+const BLANK = { business_name: '', admin_email: '', admin_password: '', admin_name: '' }
+
+const FIELDS = [
+  { key: 'business_name', label: 'Business name', type: 'text', required: true },
+  { key: 'admin_name', label: 'Admin name (optional)', type: 'text', required: false },
+  { key: 'admin_email', label: 'Admin email', type: 'email', required: true },
+  { key: 'admin_password', label: 'Admin password, at least 6 characters', type: 'password', required: true },
+] as const
+
+const toSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
 export default function AdminMerchantsPage() {
-  const [merchants, setMerchants] = useState<Merchant[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: merchants, loading, error, reload } = useGet<Merchant[]>('/admin/merchants')
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ business_name: '', admin_email: '', admin_password: '', admin_name: '' })
-
-  const fetchMerchants = () => {
-    api.get('/admin/merchants').then((res) => {
-      setMerchants(res.data.data || [])
-      setLoading(false)
-    })
-  }
-
-  useEffect(() => { fetchMerchants() }, [])
+  const [form, setForm] = useState(BLANK)
+  const [saving, setSaving] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const slug = form.business_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-    await api.post('/admin/merchants', { ...form, slug })
-    setShowForm(false)
-    setForm({ business_name: '', admin_email: '', admin_password: '', admin_name: '' })
-    fetchMerchants()
+    setSaving(true)
+    try {
+      await api.post('/admin/merchants', { ...form, slug: toSlug(form.business_name) })
+      setShowForm(false)
+      setForm(BLANK)
+      toast.success('Merchant created')
+      reload()
+    } catch (err) {
+      toast.error(apiError(err, 'The merchant was not created. Try again.'))
+    }
+    setSaving(false)
   }
 
   const handleDelete = async (id: string) => {
-    if (confirm('Delete this merchant? This cannot be undone.')) {
+    if (!confirm('Delete this merchant? This cannot be undone.')) return
+    try {
       await api.delete(`/admin/merchants/${id}`)
-      fetchMerchants()
+      toast.success('Merchant deleted')
+      reload()
+    } catch {
+      toast.error('The merchant was not deleted. Try again.')
     }
   }
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-semibold">Merchants</h1>
-        <button onClick={() => setShowForm(true)} className="bg-primary text-text px-4 py-2 rounded-md flex items-center gap-2">
-          <Plus size={20} /> Add Merchant
-        </button>
-      </div>
+      <PageHeader
+        title="Merchants"
+        action={
+          !showForm && (
+            <button onClick={() => setShowForm(true)} className="btn-primary">
+              <Plus size={20} strokeWidth={1.5} aria-hidden="true" /> Add merchant
+            </button>
+          )
+        }
+      />
 
       {showForm && (
-        <div className="bg-surface rounded-lg p-6 mb-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <input placeholder="Business Name" className="w-full px-4 py-3 rounded-md bg-surface text-text border border-border-strong" value={form.business_name} onChange={(e) => setForm({ ...form, business_name: e.target.value })} required />
-            <input placeholder="Admin Name" className="w-full px-4 py-3 rounded-md bg-surface text-text border border-border-strong" value={form.admin_name} onChange={(e) => setForm({ ...form, admin_name: e.target.value })} />
-            <input type="email" placeholder="Admin Email" className="w-full px-4 py-3 rounded-md bg-surface text-text border border-border-strong" value={form.admin_email} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} required />
-            <input type="password" placeholder="Admin Password" className="w-full px-4 py-3 rounded-md bg-surface text-text border border-border-strong" value={form.admin_password} onChange={(e) => setForm({ ...form, admin_password: e.target.value })} required />
-            <div className="flex gap-3">
-              <button type="submit" className="bg-primary text-text px-6 py-2 rounded-md">Create</button>
-              <button type="button" onClick={() => setShowForm(false)} className="bg-surface text-text px-6 py-2 rounded-md">Cancel</button>
+        <form onSubmit={handleSubmit} className="card mb-6 grid gap-4 md:grid-cols-2">
+          {FIELDS.map(({ key, label, type, required }) => (
+            <div key={key}>
+              <label htmlFor={`m-${key}`} className="label">{label}</label>
+              <input
+                id={`m-${key}`}
+                type={type}
+                required={required}
+                minLength={type === 'password' ? 6 : undefined}
+                autoComplete={type === 'password' ? 'new-password' : 'off'}
+                className="input"
+                value={form[key]}
+                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+              />
             </div>
-          </form>
-        </div>
+          ))}
+          <div className="flex flex-wrap gap-3 md:col-span-2">
+            <button type="submit" disabled={saving} className="btn-primary">{saving ? 'Creating' : 'Create merchant'}</button>
+            <button type="button" onClick={() => setShowForm(false)} className="btn-outline">Cancel</button>
+          </div>
+        </form>
       )}
 
       {loading ? (
-        <p className="text-text-subtle">Loading...</p>
+        <Loading what="merchants" />
+      ) : error ? (
+        <LoadError what="merchants" message={error} onRetry={reload} />
+      ) : !merchants?.length ? (
+        <Empty title="No merchants yet">Add one with an admin account so they can sign in.</Empty>
       ) : (
-        <div className="space-y-3">
+        <ul className="divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
           {merchants.map((m) => (
-            <div key={m.id} className="bg-surface rounded-lg p-4 flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-lg">{m.business_name}</h3>
-                <p className="text-sm text-text-subtle">{m.slug}</p>
+            <li key={m.id} className="flex items-center gap-4 p-4 md:p-5">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 className="break-words text-lg font-semibold">{m.business_name}</h2>
+                  <Status tone={m.subscription_status === 'active' ? 'good' : 'bad'}>{statusLabel(m.subscription_status)}</Status>
+                </div>
+                <p className="mt-1 text-sm text-text-muted">{m.slug}, since {day(m.created_at)}</p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${m.subscription_status === 'active' ? 'bg-success-subtle text-text' : 'bg-danger-subtle text-text'}`}>
-                  {m.subscription_status}
-                </span>
-                <button onClick={() => handleDelete(m.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            </div>
+              <button onClick={() => handleDelete(m.id)} aria-label={`Delete ${m.business_name}`} className="icon-btn hover:bg-danger-subtle hover:text-danger-strong">
+                <Trash2 size={20} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

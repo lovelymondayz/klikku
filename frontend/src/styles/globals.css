@@ -1,52 +1,99 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@font-face {
+  font-family: 'Inter Variable';
+  src: url('/fonts/inter-latin-wght.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    /* Booth-curtain red. The kiosk overrides these with the merchant's colour. */
+    --c-primary: 179 33 58;
+    --c-primary-hover: 150 25 47;
+    --c-primary-active: 124 20 39;
+    --c-primary-subtle: 251 241 243;
+    --c-primary-ink: 179 33 58;
+    --c-on-primary: 255 255 255;
+    --font-display: 'Inter Variable', 'Inter';
+    --font-body: 'Inter Variable', 'Inter';
+  }
+
   * {
     -webkit-tap-highlight-color: transparent;
   }
 
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   body {
-    font-family: 'Inter', sans-serif;
-    @apply bg-bg text-text antialiased;
+    @apply bg-bg font-sans text-text antialiased;
     overscroll-behavior: none;
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-primary-active ring-offset-2 ring-offset-bg;
+    @apply outline outline-2 outline-offset-2 outline-primary-ink;
+  }
+
+  .on-primary-surface :focus-visible {
+    @apply outline-on-primary;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    * {
+    *,
+    *::before,
+    *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
-  }
-
-  html, body, #root {
-    height: 100%;
-    margin: 0;
-    padding: 0;
   }
 }
 
 @layer components {
-  .btn-primary {
-    @apply bg-primary text-text font-semibold py-3 px-6 rounded-full shadow-sm hover:bg-primary-hover active:scale-95 transition-colors duration-fast;
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 py-2.5 text-center font-semibold transition-colors duration-fast disabled:cursor-not-allowed;
   }
 
-  .btn-secondary {
-    @apply bg-surface text-text font-semibold py-3 px-6 rounded-full border border-border-strong hover:bg-surface-alt active:scale-95 transition-colors duration-fast;
+  .btn-primary {
+    @apply btn bg-primary text-on-primary shadow-sm hover:bg-primary-hover active:bg-primary-active disabled:bg-border disabled:text-text disabled:shadow-none;
+  }
+
+  .btn-outline {
+    @apply btn border border-border-strong bg-surface text-text hover:bg-surface-alt active:bg-border disabled:text-text-muted;
+  }
+
+  .btn-danger {
+    @apply btn text-danger-strong hover:bg-danger-subtle active:bg-danger-subtle;
+  }
+
+  .btn-kiosk {
+    @apply min-h-16 px-8 text-xl;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors duration-fast hover:bg-surface-alt hover:text-text active:bg-border;
   }
 
   .card {
-    @apply bg-surface rounded-xl border border-border shadow-sm p-6;
+    @apply rounded-xl border border-border bg-surface p-5 shadow-sm md:p-6;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-semibold text-text;
   }
 
   .input {
-    @apply w-full px-4 py-3 rounded-md border border-border focus:border-primary focus:ring-2 focus:ring-primary-subtle transition-colors duration-fast;
+    @apply min-h-11 w-full rounded-md border border-border-strong bg-surface px-4 py-2.5 text-text placeholder:text-text-muted transition-colors duration-fast focus:border-primary-ink focus:outline-none focus:ring-2 focus:ring-primary-ink;
+  }
+
+  .color-input {
+    @apply h-11 w-14 shrink-0 cursor-pointer rounded-md border border-border-strong bg-surface p-1;
   }
 }

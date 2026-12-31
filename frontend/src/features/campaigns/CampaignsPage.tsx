@@ -1,6 +1,10 @@
-import React, { useEffect, useState } from 'react'
-import { api } from '../../lib/api'
-import { Plus, Edit2, Trash2 } from 'lucide-react'
+import React, { useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { api, apiError } from '../../lib/api'
+import { toast } from '../../lib/toast'
+import { useGet } from '../../lib/useGet'
+import { day, statusLabel } from '../../lib/format'
+import { Empty, LoadError, Loading, PageHeader, Status } from '../../components/Page'
 
 interface Campaign {
   id: string
@@ -11,96 +15,112 @@ interface Campaign {
   status: string
 }
 
+const BLANK = { name: '', description: '', start_date: '', end_date: '', status: 'draft' }
+
 export default function CampaignsPage() {
-  const [campaigns, setCampaigns] = useState<Campaign[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: campaigns, loading, error, reload } = useGet<Campaign[]>('/campaigns')
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ name: '', description: '', start_date: '', end_date: '', status: 'draft' })
-
-  const fetchCampaigns = () => {
-    api.get('/campaigns').then((res) => {
-      setCampaigns(res.data.data || [])
-      setLoading(false)
-    })
-  }
-
-  useEffect(() => { fetchCampaigns() }, [])
+  const [form, setForm] = useState(BLANK)
+  const [saving, setSaving] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    await api.post('/campaigns', {
-      ...form,
-      start_date: new Date(`${form.start_date}T00:00:00`).toISOString(),
-      end_date: new Date(`${form.end_date}T23:59:59`).toISOString(),
-    })
-    setShowForm(false)
-    setForm({ name: '', description: '', start_date: '', end_date: '', status: 'draft' })
-    fetchCampaigns()
+    setSaving(true)
+    try {
+      await api.post('/campaigns', {
+        ...form,
+        start_date: new Date(`${form.start_date}T00:00:00`).toISOString(),
+        end_date: new Date(`${form.end_date}T23:59:59`).toISOString(),
+      })
+      setShowForm(false)
+      setForm(BLANK)
+      toast.success('Campaign created')
+      reload()
+    } catch (err) {
+      toast.error(apiError(err, 'The campaign was not created. Try again.'))
+    }
+    setSaving(false)
   }
 
   const handleDelete = async (id: string) => {
-    if (confirm('Delete this campaign?')) {
+    if (!confirm('Delete this campaign?')) return
+    try {
       await api.delete(`/campaigns/${id}`)
-      fetchCampaigns()
+      toast.success('Campaign deleted')
+      reload()
+    } catch {
+      toast.error('The campaign was not deleted. Try again.')
     }
   }
 
+  const add = (
+    <button onClick={() => setShowForm(true)} className="btn-primary">
+      <Plus size={20} strokeWidth={1.5} aria-hidden="true" /> New campaign
+    </button>
+  )
+
   return (
     <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-semibold">Campaigns</h1>
-        <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
-          <Plus size={20} /> New Campaign
-        </button>
-      </div>
+      <PageHeader title="Campaigns" description="An event or period that a booth runs for." action={!showForm && add} />
 
       {showForm && (
-        <div className="card mb-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <input placeholder="Campaign Name" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-            <input placeholder="Description" className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-            <div className="grid grid-cols-2 gap-4">
-              <input type="date" className="input" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} required />
-              <input type="date" className="input" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} required />
-            </div>
-            <select className="input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+        <form onSubmit={handleSubmit} className="card mb-6 grid gap-4 md:grid-cols-2">
+          <div>
+            <label htmlFor="c-name" className="label">Name</label>
+            <input id="c-name" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          </div>
+          <div>
+            <label htmlFor="c-status" className="label">Status</label>
+            <select id="c-status" className="input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
               <option value="draft">Draft</option>
               <option value="scheduled">Scheduled</option>
               <option value="active">Active</option>
               <option value="ended">Ended</option>
             </select>
-            <div className="flex gap-3">
-              <button type="submit" className="btn-primary">Create</button>
-              <button type="button" onClick={() => setShowForm(false)} className="btn-secondary">Cancel</button>
-            </div>
-          </form>
-        </div>
+          </div>
+          <div className="md:col-span-2">
+            <label htmlFor="c-desc" className="label">Description (optional)</label>
+            <input id="c-desc" className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          </div>
+          <div>
+            <label htmlFor="c-start" className="label">First day</label>
+            <input id="c-start" type="date" className="input" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} required />
+          </div>
+          <div>
+            <label htmlFor="c-end" className="label">Last day</label>
+            <input id="c-end" type="date" min={form.start_date} className="input" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} required />
+          </div>
+          <div className="flex flex-wrap gap-3 md:col-span-2">
+            <button type="submit" disabled={saving} className="btn-primary">{saving ? 'Creating' : 'Create campaign'}</button>
+            <button type="button" onClick={() => setShowForm(false)} className="btn-outline">Cancel</button>
+          </div>
+        </form>
       )}
 
       {loading ? (
-        <p className="text-text-muted">Loading...</p>
-      ) : campaigns.length === 0 ? (
-        <p className="text-text-muted">No campaigns yet. Create your first campaign!</p>
+        <Loading what="campaigns" />
+      ) : error ? (
+        <LoadError what="campaigns" message={error} onRetry={reload} />
+      ) : !campaigns?.length ? (
+        <Empty title="No campaigns yet">A booth needs a campaign before it can start sessions. Create one, then pick it under Devices.</Empty>
       ) : (
-        <div className="grid gap-4">
+        <ul className="divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
           {campaigns.map((c) => (
-            <div key={c.id} className="card flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-lg">{c.name}</h3>
-                <p className="text-sm text-text-muted">{c.description}</p>
-                <p className="text-xs text-text-subtle mt-1">{c.start_date} → {c.end_date}</p>
+            <li key={c.id} className="flex items-start gap-4 p-4 md:p-5">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 className="break-words text-lg font-semibold">{c.name}</h2>
+                  <Status tone={c.status === 'active' ? 'good' : c.status === 'scheduled' ? 'wait' : 'off'}>{statusLabel(c.status)}</Status>
+                </div>
+                <p className="mt-1 text-text-muted">{day(c.start_date)} to {day(c.end_date)}</p>
+                {c.description && <p className="mt-1">{c.description}</p>}
               </div>
-              <div className="flex items-center gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${c.status === 'active' ? 'bg-success-subtle text-text' : 'bg-surface-alt text-text-muted'}`}>
-                  {c.status}
-                </span>
-                <button onClick={() => handleDelete(c.id)} className="p-2 text-danger hover:bg-danger-subtle rounded-lg">
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            </div>
+              <button onClick={() => handleDelete(c.id)} aria-label={`Delete ${c.name}`} className="icon-btn hover:bg-danger-subtle hover:text-danger-strong">
+                <Trash2 size={20} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

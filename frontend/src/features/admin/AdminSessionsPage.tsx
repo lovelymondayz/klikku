@@ -1,52 +1,25 @@
-import React, { useEffect, useState } from 'react'
-import { api } from '../../lib/api'
-
-interface Session {
-  id: string
-  merchant_id: string
-  status: string
-  payment_status: string
-  email: string
-  created_at: string
-  business_name: string
-}
+import { useGet } from '../../lib/useGet'
+import { Empty, LoadError, Loading, PageHeader } from '../../components/Page'
+import SessionRow, { type Session } from '../sessions/SessionRow'
 
 export default function AdminSessionsPage() {
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    api.get('/admin/sessions').then((res) => {
-      setSessions(res.data.data || [])
-      setLoading(false)
-    })
-  }, [])
+  const { data, loading, error, reload } = useGet<Session[]>('/admin/sessions')
 
   return (
     <div>
-      <h1 className="text-3xl font-semibold mb-8">All Sessions</h1>
-
+      <PageHeader title="All sessions" description="The 100 most recent, across all merchants." />
       {loading ? (
-        <p className="text-text-subtle">Loading...</p>
+        <Loading what="sessions" />
+      ) : error ? (
+        <LoadError what="sessions" message={error} onRetry={reload} />
+      ) : !data?.length ? (
+        <Empty title="No sessions yet">No booth has been used so far.</Empty>
       ) : (
-        <div className="space-y-3">
-          {sessions.map((s) => (
-            <div key={s.id} className="bg-surface rounded-lg p-4 flex items-center justify-between">
-              <div>
-                <p className="font-medium">{s.id.slice(0, 8)}... <span className="text-text-subtle">by {s.business_name}</span></p>
-                <p className="text-sm text-text-subtle">{new Date(s.created_at).toLocaleString()}</p>
-              </div>
-              <div className="flex gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${s.status === 'COMPLETED' ? 'bg-success-subtle text-text' : 'bg-warning-subtle text-text'}`}>
-                  {s.status}
-                </span>
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${s.payment_status === 'PAID' ? 'bg-success-subtle text-text' : 'bg-surface-alt text-text-muted'}`}>
-                  {s.payment_status}
-                </span>
-              </div>
-            </div>
+        <ul className="divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
+          {data.map((s) => (
+            <SessionRow key={s.id} session={s} />
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

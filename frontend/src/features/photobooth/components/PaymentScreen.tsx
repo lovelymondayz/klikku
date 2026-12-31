@@ -1,128 +1,73 @@
-import React, { useState } from 'react'
-import { motion } from 'framer-motion'
+import { useState } from 'react'
+import { ChevronRight, CreditCard, QrCode, Smartphone } from 'lucide-react'
 import { usePhotoboothStore, STEPS } from '../../../stores/photoboothStore'
-import { CreditCard, QrCode, Smartphone, CheckCircle, Loader2 } from 'lucide-react'
+import { rupiah } from '../../../lib/format'
+import KioskShell from './KioskShell'
+
+const METHODS = [
+  { id: 'qr', name: 'QRIS', detail: 'Scan with any e-wallet or banking app', icon: QrCode },
+  { id: 'ewallet', name: 'E-wallet', detail: 'GoPay, OVO, DANA, LinkAja', icon: Smartphone },
+  { id: 'card', name: 'Credit or debit card', detail: 'Visa, Mastercard, JCB', icon: CreditCard },
+]
 
 export default function PaymentScreen() {
-  const { setStep, selectedTemplate, createSession } = usePhotoboothStore()
-  const [paymentMethod, setPaymentMethod] = useState<'qr' | 'ewallet' | 'card' | null>(null)
-  const [processing, setProcessing] = useState(false)
-  const [paid, setPaid] = useState(false)
+  const { setStep, selectedTemplate, createSession, loading, error } = usePhotoboothStore()
+  const [method, setMethod] = useState<string | null>(null)
 
-  const handlePayment = async (method: string) => {
-    setPaymentMethod(method as any)
-    setProcessing(true)
-
-    // Simulate payment processing
-    await new Promise(resolve => setTimeout(resolve, 2000))
-
-    setProcessing(false)
-    setPaid(true)
-
-    // Create session after payment
-    await createSession()
-
-    setTimeout(() => {
-      setStep(STEPS.CAPTURE)
-    }, 1500)
-  }
-
-  const handleBack = () => {
-    setStep(STEPS.TEMPLATE_SELECT)
-  }
-
-  if (paid) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-success-subtle">
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          className="text-center"
-        >
-          <CheckCircle size={80} className="mx-auto text-success mb-4" />
-          <h2 className="text-3xl font-semibold text-success mb-2">Payment Successful!</h2>
-          <p className="text-success">Preparing your photobooth...</p>
-        </motion.div>
-      </div>
-    )
-  }
-
-  if (processing) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-info-subtle">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="text-center"
-        >
-          <Loader2 size={60} className="mx-auto text-info animate-spin mb-4" />
-          <h2 className="text-2xl font-semibold text-info mb-2">Processing Payment...</h2>
-          <p className="text-info">Please wait</p>
-        </motion.div>
-      </div>
-    )
+  const choose = async (id: string) => {
+    setMethod(id)
+    if (await createSession()) setStep(STEPS.CAPTURE)
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-primary-subtle p-8">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="max-w-md w-full"
-      >
-        <button onClick={handleBack} className="text-text-muted mb-6 flex items-center gap-2">
-          ← Back
-        </button>
+    <KioskShell step={1} title="Choose how to pay" onBack={() => setStep(STEPS.TEMPLATE_SELECT)}>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="card self-start lg:order-2">
+          <p className="text-text-muted">{selectedTemplate?.name}</p>
+          <p className="mt-1 text-3xl font-semibold">
+            {selectedTemplate?.price ? rupiah(selectedTemplate.price) : 'Free'}
+          </p>
+          {/* No payment provider is connected yet; remove this line when one is. */}
+          <p className="mt-4 border-t border-border pt-4 text-sm">
+            Payment on this booth is not connected yet. You will not be charged.
+          </p>
+        </div>
 
-        <div className="card text-center mb-6">
-          <h2 className="text-2xl font-semibold mb-2">Complete Payment</h2>
-          {selectedTemplate && (
-            <div className="bg-bg rounded-lg p-4 mt-4">
-              <p className="font-semibold">{selectedTemplate.name}</p>
-              <p className="text-2xl font-semibold text-primary-active mt-2">Rp {selectedTemplate.price?.toLocaleString()}</p>
+        <div className="space-y-3 lg:col-span-2">
+          {METHODS.map(({ id, name, detail, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => choose(id)}
+              disabled={loading}
+              className="flex min-h-20 w-full items-center gap-4 rounded-xl border border-border-strong bg-surface p-5 text-left shadow-sm transition-colors duration-fast hover:border-primary-ink hover:bg-primary-subtle disabled:cursor-wait"
+            >
+              <Icon size={28} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-lg font-semibold">{name}</span>
+                <span className="block text-text-muted">
+                  {loading && method === id ? 'Starting your session' : detail}
+                </span>
+              </span>
+              <ChevronRight size={20} strokeWidth={1.5} className="shrink-0 text-text-muted" aria-hidden="true" />
+            </button>
+          ))}
+
+          {error && method && (
+            <div role="alert" className="rounded-xl border border-danger bg-danger-subtle p-5">
+              <h2 className="font-semibold">The booth could not start your session</h2>
+              <p className="mt-1">Reason: {error}. Ask the staff, or take photos without saving them.</p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button onClick={() => choose(method)} className="btn-primary">
+                  Try again
+                </button>
+                <button onClick={() => setStep(STEPS.CAPTURE)} className="btn-outline">
+                  Continue without saving
+                </button>
+              </div>
             </div>
           )}
         </div>
-
-        <div className="space-y-3">
-          <button
-            onClick={() => handlePayment('qr')}
-            className="w-full card flex items-center gap-4 hover:border-primary transition"
-          >
-            <QrCode size={32} className="text-text" />
-            <div className="text-left">
-              <p className="font-semibold">QRIS / QR Payment</p>
-              <p className="text-sm text-text-muted">Scan with any e-wallet</p>
-            </div>
-          </button>
-
-          <button
-            onClick={() => handlePayment('ewallet')}
-            className="w-full card flex items-center gap-4 hover:border-primary transition"
-          >
-            <Smartphone size={32} className="text-success" />
-            <div className="text-left">
-              <p className="font-semibold">E-Wallet</p>
-              <p className="text-sm text-text-muted">GoPay, OVO, Dana, LinkAja</p>
-            </div>
-          </button>
-
-          <button
-            onClick={() => handlePayment('card')}
-            className="w-full card flex items-center gap-4 hover:border-primary transition"
-          >
-            <CreditCard size={32} className="text-info" />
-            <div className="text-left">
-              <p className="font-semibold">Credit / Debit Card</p>
-              <p className="text-sm text-text-muted">Visa, Mastercard, JCB</p>
-            </div>
-          </button>
-        </div>
-
-        <p className="text-center text-xs text-text-subtle mt-6">
-          Secure payment powered by Klikku
-        </p>
-      </motion.div>
-    </div>
+      </div>
+    </KioskShell>
   )
 }

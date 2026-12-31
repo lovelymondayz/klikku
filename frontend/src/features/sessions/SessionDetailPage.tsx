@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react'
-import { api } from '../../lib/api'
-import { AlertCircle, ArrowLeft, Camera, CheckCircle, Clock, Download, Image, Mail, Printer, RefreshCw, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { api, apiError } from '../../lib/api'
+import { ArrowLeft, Link2, Mail, Printer, RefreshCw, Trash2 } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
 import { toast } from '../../lib/toast'
+import { dateTime, plural, statusLabel } from '../../lib/format'
+import { Empty, Loading, PageHeader, Status } from '../../components/Page'
 
 interface Session {
   id: string
@@ -21,6 +24,7 @@ interface Photo {
 
 interface PrintJob {
   id: string
+  session_id?: string
   status: string
   print_type: string
   copies: number
@@ -38,20 +42,20 @@ export default function SessionDetailPage() {
   const [downloading, setDownloading] = useState(false)
   const [sendingEmail, setSendingEmail] = useState(false)
 
-  const id = window.location.pathname.split('/').pop()
+  const { id } = useParams()
 
   const fetchSession = () => {
     api.get(`/sessions/${id}/detail`).then((res) => {
       const data = res.data.data
       setSession(data.session)
       setPhotos(data.photos || [])
-      setLoading(false)
-    })
+    }).catch(() => setSession(null)).finally(() => setLoading(false))
   }
 
   const fetchPrintJobs = () => {
     api.get(`/print-jobs?session_id=${id}`).then((res) => {
-      setPrintJobs(res.data.data || [])
+      // The backend returns every job of the merchant, so keep this session's only.
+      setPrintJobs((res.data.data || []).filter((job: PrintJob) => !job.session_id || job.session_id === id))
     }).catch(() => {})
   }
 
@@ -66,9 +70,9 @@ export default function SessionDetailPage() {
       const res = await api.post(`/sessions/${id}/generate-link`)
       const downloadUrl = res.data.data.download_url
       await navigator.clipboard.writeText(downloadUrl)
-      toast.success('Secure download link (24h) copied to clipboard')
+      toast.success('Link copied. It works for 24 hours.')
     } catch (err) {
-      toast.error('Failed to generate link')
+      toast.error(apiError(err, 'The link was not created. Try again.'))
     }
     setDownloading(false)
   }
@@ -77,9 +81,9 @@ export default function SessionDetailPage() {
     setSendingEmail(true)
     try {
       await api.post(`/sessions/${id}/send-email`)
-      toast.success('Email sent!')
+      toast.success('Email sent')
     } catch (err) {
-      toast.error('Failed to send email')
+      toast.error(apiError(err, 'The email was not sent. Try again.'))
     }
     setSendingEmail(false)
   }
@@ -87,20 +91,20 @@ export default function SessionDetailPage() {
   const handleReprint = async () => {
     try {
       await api.post(`/sessions/${id}/reprint`)
-      toast.success('Reprint job queued!')
+      toast.success('Print job added to the queue')
       fetchPrintJobs()
     } catch (err) {
-      toast.error('Failed to reprint')
+      toast.error(apiError(err, 'The print job was not added. Try again.'))
     }
   }
 
   const handleAutoPrint = async () => {
     try {
       await api.post(`/sessions/${id}/auto-print`)
-      toast.success('Auto-print started!')
+      toast.success('Print job added to the queue')
       fetchPrintJobs()
     } catch (err) {
-      toast.error('Failed to start auto-print')
+      toast.error(apiError(err, 'The print job was not added. Try again.'))
     }
   }
 
@@ -111,121 +115,100 @@ export default function SessionDetailPage() {
     }
   }
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'QUEUED': return <Clock size={14} className="text-text-muted" />
-      case 'PREPARING': return <Clock size={14} className="text-warning" />
-      case 'SENDING': return <Clock size={14} className="text-info" />
-      case 'PRINTING': return <Printer size={14} className="text-info animate-pulse" />
-      case 'PRINT_COMPLETE': return <CheckCircle size={14} className="text-success" />
-      case 'PRINTER_ERROR': return <AlertCircle size={14} className="text-danger" />
-      default: return <Clock size={14} className="text-text-subtle" />
-    }
+  if (loading) return <Loading what="this session" />
+  if (!session) {
+    return (
+      <Empty
+        title="Session not found"
+        action={
+          <Link to="/dashboard/sessions" className="btn-outline">
+            All sessions
+          </Link>
+        }
+      >
+        It may have been deleted.
+      </Empty>
+    )
   }
 
-  if (loading) return <p className="text-text-muted">Loading...</p>
-  if (!session) return <p className="text-text-muted">Session not found.</p>
+  const ready = !!session.final_image_url
+  const facts: [string, string][] = [
+    ['Status', statusLabel(session.status)],
+    ['Payment', statusLabel(session.payment_status)],
+    ['Email', session.email || 'Not given'],
+    ['Started', dateTime(session.created_at)],
+    ['Photos', String(photos.length)],
+  ]
 
   return (
     <div>
-      <button onClick={() => window.history.back()} className="flex items-center gap-2 text-text-muted mb-6">
-        <ArrowLeft size={20} /> Back
-      </button>
+      <Link to="/dashboard/sessions" className="mb-2 inline-flex min-h-11 items-center gap-2 text-text-muted hover:text-text">
+        <ArrowLeft size={20} strokeWidth={1.5} aria-hidden="true" /> All sessions
+      </Link>
+      <PageHeader title={`Session ${session.id.slice(0, 8).toUpperCase()}`} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Image */}
-        <div className="lg:col-span-2">
-          <div className="card">
-            <div className="aspect-[3/4] bg-primary-subtle rounded-lg flex items-center justify-center mb-4">
-              {session.final_image_url ? (
-                <img src={`/api/download/${session.id}`} alt="Final" className="max-w-full max-h-full object-contain rounded-lg" />
-              ) : (
-                <Camera size={64} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
-              )}
-            </div>
-
-            {/* Individual Photos */}
-            {photos.length > 0 && (
-              <div className="flex gap-3 overflow-x-auto pb-2">
-                {photos.map((p) => (
-                  <div key={p.id} className="w-24 h-24 bg-surface-alt rounded-md flex-shrink-0 flex items-center justify-center">
-                    <Image size={24} strokeWidth={1.5} className="text-text-subtle" aria-hidden="true" />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="flex min-h-64 items-center justify-center rounded-xl border border-border bg-surface-alt p-4 md:p-8 lg:col-span-2">
+          {ready ? (
+            <img src={`/api/download/${session.id}`} alt="Finished photo" className="max-h-screen max-w-full rounded-sm shadow-md" />
+          ) : (
+            <p className="max-w-xs text-center">The finished photo is not ready. Links, email and printing work once it is.</p>
+          )}
         </div>
 
-        {/* Sidebar */}
-        <div className="space-y-4">
-          {/* Actions */}
-          <div className="card">
-            <h3 className="font-semibold mb-3">Actions</h3>
-            <div className="space-y-2">
-              <button onClick={handleGenerateLink} disabled={downloading} className="btn-primary w-full flex items-center justify-center gap-2">
-                <Download size={18} /> {downloading ? 'Generating...' : 'Get Download Link'}
-              </button>
-              <button onClick={handleSendEmail} disabled={sendingEmail} className="btn-secondary w-full flex items-center justify-center gap-2">
-                <Mail size={18} /> {sendingEmail ? 'Sending...' : 'Send Email'}
-              </button>
-              <button onClick={handleAutoPrint} className="btn-secondary w-full flex items-center justify-center gap-2">
-                <Printer size={18} /> Auto Print
-              </button>
-              <button onClick={handleReprint} className="btn-secondary w-full flex items-center justify-center gap-2">
-                <RefreshCw size={18} /> Reprint
-              </button>
-              <button onClick={handleDelete} className="w-full py-2 text-danger hover:bg-danger-subtle rounded-md flex items-center justify-center gap-2">
-                <Trash2 size={18} /> Delete
-              </button>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <section className="card space-y-3">
+            <h2 className="text-lg font-semibold">Send or print</h2>
+            <button onClick={handleGenerateLink} disabled={downloading || !ready} className="btn-primary w-full">
+              <Link2 size={20} strokeWidth={1.5} aria-hidden="true" /> {downloading ? 'Creating the link' : 'Copy 24-hour link'}
+            </button>
+            <button onClick={handleSendEmail} disabled={sendingEmail || !ready} className="btn-outline w-full">
+              <Mail size={20} strokeWidth={1.5} aria-hidden="true" /> {sendingEmail ? 'Sending' : 'Send email'}
+            </button>
+            <button onClick={handleAutoPrint} disabled={!ready} className="btn-outline w-full">
+              <Printer size={20} strokeWidth={1.5} aria-hidden="true" /> Print
+            </button>
+            <button onClick={handleReprint} disabled={!ready} className="btn-outline w-full">
+              <RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /> Print again
+            </button>
+          </section>
 
-          {/* Session Info */}
-          <div className="card">
-            <h3 className="font-semibold mb-3">Session Info</h3>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-text-muted">Status</span>
-                <span className="font-medium">{session.status}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-text-muted">Payment</span>
-                <span className={`font-medium ${session.payment_status === 'PAID' ? 'text-success' : 'text-text'}`}>
-                  {session.payment_status}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-text-muted">Email</span>
-                <span className="font-medium">{session.email || 'Not provided'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-text-muted">Created</span>
-                <span className="font-medium">{new Date(session.created_at).toLocaleString()}</span>
-              </div>
-            </div>
-          </div>
+          <section className="card">
+            <h2 className="text-lg font-semibold">Details</h2>
+            <dl className="mt-3 divide-y divide-border">
+              {facts.map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 py-2">
+                  <dt className="text-text-muted">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
-          {/* Print Jobs */}
           {printJobs.length > 0 && (
-            <div className="card">
-              <h3 className="font-semibold mb-3">Print Jobs</h3>
-              <div className="space-y-2">
+            <section className="card">
+              <h2 className="text-lg font-semibold">Print jobs</h2>
+              <ul className="mt-3 divide-y divide-border">
                 {printJobs.map((job) => (
-                  <div key={job.id} className="flex items-center justify-between p-2 bg-bg rounded-lg">
-                    <div className="flex items-center gap-2">
-                      {getStatusIcon(job.status)}
-                      <div>
-                        <p className="text-sm font-medium">{job.print_type} × {job.copies}</p>
-                        <p className="text-xs text-text-muted">{job.status}</p>
-                      </div>
+                  <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div>
+                      <p className="font-semibold">
+                        {job.print_type}, {plural(job.copies, 'copy', 'copies')}
+                      </p>
+                      <p className="text-sm text-text-muted">{job.error_message || job.printer_name}</p>
                     </div>
-                    {job.printer_name && <span className="text-xs text-text-subtle">{job.printer_name}</span>}
-                  </div>
+                    <Status tone={job.status === 'PRINT_COMPLETE' ? 'good' : job.status === 'PRINTER_ERROR' ? 'bad' : 'wait'}>
+                      {statusLabel(job.status)}
+                    </Status>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
           )}
+
+          <button onClick={handleDelete} className="btn-danger w-full">
+            <Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /> Delete session
+          </button>
         </div>
       </div>
     </div>

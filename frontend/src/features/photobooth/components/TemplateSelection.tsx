@@ -1,147 +1,113 @@
-import React, { useEffect } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect } from 'react'
+import { Check } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { usePhotoboothStore, STEPS, Template } from '../../../stores/photoboothStore'
-import { ArrowLeft, Camera, Check, Columns, Grid3X3, Image, LayoutGrid } from 'lucide-react'
+import PhotoStrip from '../../../components/PhotoStrip'
+import { plural, rupiah } from '../../../lib/format'
+import KioskShell from './KioskShell'
 
-const LAYOUT_ICONS: Record<string, React.ReactNode> = {
-  strip: <Columns size={32} />,
-  square: <Grid3X3 size={32} />,
-  grid: <LayoutGrid size={32} />,
-  duo: <Image size={32} />,
-}
+const price = (t: Template) => (t.price > 0 ? rupiah(t.price) : 'Free')
 
 export default function TemplateSelection() {
-  const { setStep, selectTemplate, selectedTemplate, templates, fetchTemplates } = usePhotoboothStore()
+  const { setStep, selectTemplate, selectedTemplate, templates, templatesState, fetchTemplates } = usePhotoboothStore()
 
   useEffect(() => {
     fetchTemplates()
   }, [fetchTemplates])
 
-  const handleSelect = (template: Template) => {
-    selectTemplate(template)
-  }
-
-  const handleConfirm = () => {
-    if (selectedTemplate) {
-      setStep(STEPS.PAYMENT)
-    }
-  }
-
-  const handleBack = () => {
-    setStep(STEPS.IDLE)
-  }
-
   return (
-    <motion.div
-      className="relative w-full h-full overflow-hidden bg-bg"
-      initial={{ opacity: 0, x: 100 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -100 }}
-      transition={{ duration: 0.5 }}
-    >
-      {/* Background decoration */}
-
-      <div className="relative z-10 flex flex-col h-full p-6 md:p-8">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <motion.button
-            onClick={handleBack}
-            className="w-14 h-14 rounded-full bg-surface shadow-md flex items-center justify-center active:scale-90 transition-transform"
-            whileTap={{ scale: 0.9 }}
-          >
-            <ArrowLeft size={24} className="text-text" />
-          </motion.button>
-
-          <h1 className="text-2xl md:text-3xl font-semibold text-text">
-            Choose Your Style
-          </h1>
-
-          <div className="w-14" /> {/* Spacer */}
-        </div>
-
-        {/* Template Grid */}
-        <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 content-center">
-          {templates.length === 0 ? (
-            <div className="col-span-full text-center text-text-muted">
-              <Camera size={48} className="mx-auto mb-4 opacity-50" />
-              <p>No templates available. Create one in the dashboard.</p>
-            </div>
-          ) : (
-            templates.map((template, index) => (
-              <motion.button
-                key={template.id}
-                onClick={() => handleSelect(template)}
-                className={`relative flex flex-col items-center justify-center p-6 rounded-lg border-4 transition-colors duration-base min-h-[200px] ${
-                  selectedTemplate?.id === template.id
-                    ? 'border-primary bg-surface shadow-xl shadow-primary/20'
-                    : 'border-transparent bg-surface/80 shadow-md hover:shadow-xl'
-                }`}
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1, duration: 0.4 }}
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                {/* Selected indicator */}
-                {selectedTemplate?.id === template.id && (
-                  <motion.div
-                    className="absolute -top-2 -right-2 w-8 h-8 bg-primary rounded-full flex items-center justify-center"
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 500 }}
-                  >
-                    <Check size={20} strokeWidth={2} className="text-text" aria-hidden="true" />
-                  </motion.div>
-                )}
-
-                {/* Layout icon */}
-                <div className={`mb-4 p-4 rounded-lg ${
-                  selectedTemplate?.id === template.id
-                    ? 'bg-primary-subtle text-text'
-                    : 'bg-surface-alt text-text-muted'
-                }`}>
-                  {LAYOUT_ICONS[template.output_width > 1000 ? 'strip' : 'square'] || <Camera size={32} />}
-                </div>
-
-                {/* Template name */}
-                <h3 className="text-lg font-semibold text-text mb-1">
-                  {template.name}
-                </h3>
-
-                {/* Photo count */}
-                <div className="flex items-center gap-1 text-sm font-semibold text-primary-active">
-                  <Camera size={14} />
-                  <span>{template.photo_count} photos</span>
-                </div>
-
-                {/* Price */}
-                <div className="mt-2 px-4 py-1 bg-primary-subtle rounded-full">
-                  <span className="text-sm font-semibold text-text">
-                    Rp {template.price.toLocaleString()}
-                  </span>
-                </div>
-              </motion.button>
-            ))
-          )}
-        </div>
-
-        {/* Bottom CTA */}
-        <motion.button
-          onClick={handleConfirm}
+    <KioskShell
+      step={0}
+      title="Pick a layout"
+      onBack={() => setStep(STEPS.IDLE)}
+      footer={
+        <button
+          onClick={() => setStep(STEPS.PAYMENT)}
           disabled={!selectedTemplate}
-          className={`mt-6 w-full py-5 rounded-lg text-xl font-semibold shadow-md transition-colors duration-base ${
-            selectedTemplate
-              ? 'bg-primary text-text active:scale-95'
-              : 'bg-border text-text-subtle cursor-not-allowed'
-          }`}
-          whileHover={selectedTemplate ? { scale: 1.02 } : {}}
-          whileTap={selectedTemplate ? { scale: 0.98 } : {}}
+          className="btn-primary btn-kiosk w-full sm:w-auto"
         >
-          {selectedTemplate
-            ? `Continue with ${selectedTemplate.name} — Rp ${selectedTemplate.price.toLocaleString()}`
-            : 'Select a template to continue'}
-        </motion.button>
-      </div>
-    </motion.div>
+          {selectedTemplate ? `Continue, ${price(selectedTemplate)}` : 'Pick a layout first'}
+        </button>
+      }
+    >
+      {templatesState === 'loading' && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" role="status" aria-label="Loading layouts">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-40 animate-pulse rounded-xl bg-border lg:h-80" />
+          ))}
+        </div>
+      )}
+
+      {templatesState === 'signed-out' && (
+        <div className="card max-w-xl">
+          <h2 className="text-xl font-semibold">This booth is not signed in</h2>
+          <p className="mt-2 text-text-muted">
+            Layouts load after a member of staff signs in on this device. Ask at the counter.
+          </p>
+          <Link to="/login" className="btn-outline mt-6">
+            Staff sign-in
+          </Link>
+        </div>
+      )}
+
+      {templatesState === 'error' && (
+        <div className="card max-w-xl" role="alert">
+          <h2 className="text-xl font-semibold">The layouts did not load</h2>
+          <p className="mt-2 text-text-muted">The booth could not reach the server.</p>
+          <button onClick={fetchTemplates} className="btn-outline mt-6">
+            Try again
+          </button>
+        </div>
+      )}
+
+      {templatesState === 'ready' && templates.length === 0 && (
+        <div className="card max-w-xl">
+          <h2 className="text-xl font-semibold">No layouts yet</h2>
+          <p className="mt-2 text-text-muted">Staff can add one under Templates in the dashboard.</p>
+        </div>
+      )}
+
+      {templatesState === 'ready' && templates.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {templates.map((template) => {
+            const selected = selectedTemplate?.id === template.id
+            return (
+              <button
+                key={template.id}
+                onClick={() => selectTemplate(template)}
+                aria-pressed={selected}
+                className={`relative flex items-center gap-5 rounded-xl border-2 bg-surface p-4 text-left shadow-sm transition-colors duration-fast lg:flex-col lg:gap-4 lg:p-6 lg:text-center ${
+                  selected ? 'border-primary-ink bg-primary-subtle' : 'border-border hover:border-border-strong'
+                }`}
+              >
+                <span className="flex w-20 shrink-0 items-center justify-center lg:h-64 lg:w-full" aria-hidden="true">
+                  <PhotoStrip
+                    frames={Array.from({ length: template.photo_count }, (_, i) => i + 1)}
+                    className={
+                      template.photo_count > 4
+                        ? 'w-20 text-xs lg:w-40 lg:text-sm'
+                        : template.photo_count === 1
+                          ? 'w-20 text-sm lg:w-40'
+                          : 'w-12 text-xs lg:w-20 lg:text-sm'
+                    }
+                    direction={template.photo_count > 4 ? 'grid' : 'column'}
+                  />
+                </span>
+                <span className="min-w-0">
+                  <span className="block break-words text-xl font-semibold">{template.name}</span>
+                  <span className="mt-1 block text-text-muted">{plural(template.photo_count, 'photo')}</span>
+                  <span className="mt-1 block font-semibold">{price(template)}</span>
+                </span>
+                {selected && (
+                  <span className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-on-primary">
+                    <Check size={20} strokeWidth={1.5} aria-hidden="true" />
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </KioskShell>
   )
 }

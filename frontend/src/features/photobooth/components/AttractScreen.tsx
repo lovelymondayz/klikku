@@ -1,93 +1,71 @@
-import React, { useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { Camera } from 'lucide-react'
 import { usePhotoboothStore, STEPS } from '../../../stores/photoboothStore'
-import { Camera, Sparkles, QrCode } from 'lucide-react'
+import Mark from '../../../components/Mark'
+import PhotoStrip from '../../../components/PhotoStrip'
+
+const FRAME = 'flex h-full w-full items-center justify-center font-display text-4xl font-semibold'
+
+// What happens inside: three, two, one, photo.
+const COUNTDOWN = [
+  ...['3', '2', '1'].map((n) => (
+    <span key={n} className={`${FRAME} bg-primary-subtle text-primary-ink`}>
+      {n}
+    </span>
+  )),
+  <span key="photo" className={`${FRAME} bg-text text-surface`}>
+    <Camera size={40} strokeWidth={1.5} aria-label="Photo" />
+  </span>,
+]
+
+function isImageAddress(url?: string | null): url is string {
+  return !!url && /^(https?:\/\/|\/)/.test(url)
+}
 
 export default function AttractScreen() {
-  const { setStep, merchantData, fetchAttractData } = usePhotoboothStore()
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const token = window.location.pathname.split('/').pop() || 'demo-token'
-    fetchAttractData(token)
-  }, [])
-
-  const handleStart = () => {
-    setStep(STEPS.TEMPLATE_SELECT)
-  }
+  const { setStep, merchantData } = usePhotoboothStore()
+  const start = () => setStep(STEPS.TEMPLATE_SELECT)
 
   return (
-    <motion.div
-      ref={containerRef}
-      className="relative w-full h-full overflow-hidden cursor-pointer select-none"
-      onClick={handleStart}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.5 }}
+    // The whole screen starts the booth; the button is there for keyboards and screen readers.
+    <main
+      onClick={start}
+      className="on-primary-surface h-full cursor-pointer select-none overflow-hidden bg-primary text-on-primary"
     >
-      <div className="absolute inset-0 bg-primary" />
+      <div className="mx-auto flex h-full max-w-6xl flex-col items-center gap-6 px-6 pb-8 landscape:flex-row landscape:justify-between landscape:px-12 landscape:pb-0">
+        <PhotoStrip
+          frames={COUNTDOWN}
+          className="w-28 shrink-0 animate-enter border-t-0 pt-6 sm:w-40 landscape:order-2 landscape:w-40 landscape:self-start xl:landscape:w-48"
+        />
 
-
-      <div className="relative z-10 flex flex-col items-center justify-center h-full px-8 text-text">
-        <AnimatePresence>
-          <motion.div
-            initial={{ scale: 0, rotate: -180 }}
-            animate={{ scale: 1, rotate: 0 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 15, delay: 0.2 }}
-            className="mb-6"
-          >
-            <div className="w-32 h-32 rounded-lg bg-surface/20  flex items-center justify-center shadow-md border border-white/30">
-              <Camera size={56} className="text-text" />
-            </div>
-          </motion.div>
-        </AnimatePresence>
-
-        <motion.h1
-          className="text-5xl md:text-7xl font-semibold mb-4 text-center"
-          initial={{ y: 30, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.4, duration: 0.6 }}
-        >
-          {merchantData?.business_name || 'Klikku'}
-        </motion.h1>
-
-        <motion.p
-          className="text-xl md:text-2xl mb-10 text-text/90 text-center font-medium"
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.6, duration: 0.6 }}
-        >
-          {merchantData?.welcome_message || 'Strike a pose, snap a memory!'}
-        </motion.p>
-
-        <motion.button
-          className="relative px-16 py-6 bg-surface text-primary-active font-semibold text-2xl md:text-3xl rounded-full shadow-md active:scale-95 transition-transform"
-          initial={{ y: 40, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.8, duration: 0.5 }}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-        >
-          <span className="relative flex items-center gap-3">
-            <Sparkles size={28} />
-            Touch to Start
-            <Sparkles size={28} />
-          </span>
-        </motion.button>
-
-        <motion.div
-          className="absolute bottom-8 right-8 flex flex-col items-center gap-2"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1.2 }}
-        >
-          <div className="w-16 h-16 bg-surface rounded-lg p-2 shadow-md">
-            <QrCode size={40} className="text-text w-full h-full" />
+        <div className="flex w-full flex-1 flex-col justify-between gap-6 text-center landscape:justify-center landscape:gap-10 landscape:text-left">
+          <div>
+            {isImageAddress(merchantData?.logo_url) ? (
+              <img src={merchantData.logo_url} alt="" className="mx-auto mb-4 h-16 w-auto landscape:mx-0" />
+            ) : null}
+            <h1 className="break-words font-display text-4xl font-semibold md:text-kiosk">
+              {merchantData?.business_name || 'Klikku'}
+            </h1>
+            <p className="mx-auto mt-3 max-w-md text-lg md:text-xl landscape:mx-0">
+              {merchantData?.welcome_message || 'Step in, pick a layout and pose.'}
+            </p>
           </div>
-          <span className="text-xs text-text/70 font-medium">Follow Us</span>
-        </motion.div>
+
+          <div className="flex flex-col items-center gap-6 landscape:items-start">
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                start()
+              }}
+              className="btn btn-kiosk w-full max-w-md bg-on-primary text-primary shadow-md"
+            >
+              Touch to start
+            </button>
+            <p className="flex items-center gap-2 text-sm">
+              <Mark size={20} inverse /> Klikku photo booth
+            </p>
+          </div>
+        </div>
       </div>
-    </motion.div>
+    </main>
   )
 }

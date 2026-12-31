@@ -1,184 +1,118 @@
-import React, { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { usePhotoboothStore, STEPS } from '../../../stores/photoboothStore'
-import { Mail, QrCode, SkipForward, Send, CheckCircle } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
+import { usePhotoboothStore, STEPS } from '../../../stores/photoboothStore'
+import KioskShell from './KioskShell'
 
 export default function EmailQRScreen() {
-  const { setStep, finalizeSession, sendEmail, downloadUrl, error } = usePhotoboothStore()
-  const [isEmailSent, setIsEmailSent] = useState(false)
-  const [localEmail, setLocalEmail] = useState('')
+  const { setStep, sessionID, finalizeSession, sendEmail, downloadUrl } = usePhotoboothStore()
+  const [preparing, setPreparing] = useState(!!sessionID)
+  const [failure, setFailure] = useState('')
+  const [email, setEmail] = useState('')
+  const [mail, setMail] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
+
+  const prepare = async () => {
+    setPreparing(true)
+    const done = await finalizeSession()
+    setFailure(done ? '' : usePhotoboothStore.getState().error || 'unknown')
+    setPreparing(false)
+  }
 
   useEffect(() => {
-    finalizeSession()
-  }, [finalizeSession])
+    if (sessionID && !downloadUrl) prepare()
+    // Runs once per visit to this step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-  const handleEmailSubmit = async () => {
-    if (localEmail && localEmail.includes('@')) {
-      if (await sendEmail(localEmail)) setIsEmailSent(true)
-    }
-  }
-
-  const handleSkip = () => {
-    setStep(STEPS.PROMOTION)
-  }
-
-  const handleContinue = () => {
-    setStep(STEPS.PROMOTION)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setMail('sending')
+    setMail((await sendEmail(email)) ? 'sent' : 'failed')
   }
 
   return (
-    <motion.div
-      className="relative w-full h-full overflow-hidden bg-bg"
-      initial={{ opacity: 0, x: 100 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -100 }}
-      transition={{ duration: 0.5 }}
+    <KioskShell
+      step={3}
+      title={downloadUrl ? 'Take your photos with you' : preparing ? 'Putting your photos together' : 'Your photos'}
+      footer={
+        <button onClick={() => setStep(STEPS.PROMOTION)} disabled={preparing} className="btn-primary btn-kiosk w-full sm:w-auto">
+          Finish
+        </button>
+      }
     >
-      {/* Background decoration */}
+      {preparing && (
+        <p role="status" className="text-lg text-text-muted">
+          This takes a few seconds.
+        </p>
+      )}
 
-      <div className="relative z-10 flex flex-col h-full p-6 md:p-10">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 300, delay: 0.2 }}
-            className="w-20 h-20 mx-auto mb-4 rounded-full bg-primary flex items-center justify-center shadow-md"
-          >
-            <CheckCircle size={40} className="text-text" />
-          </motion.div>
-          <h1 className="text-3xl md:text-4xl font-semibold text-text mb-2">
-            Get Your Photos!
-          </h1>
-          <p className="text-text-muted text-lg">
-            Enter your email or scan the QR code
+      {!sessionID && (
+        <div className="card max-w-xl">
+          <h2 className="text-xl font-semibold">These photos were not saved</h2>
+          <p className="mt-2 text-text-muted">
+            The booth had no session, so there is no download. The photos disappear when you finish.
           </p>
         </div>
+      )}
 
-        {/* Main content */}
-        <div className="flex-1 flex flex-col md:flex-row items-center justify-center gap-8">
-          {/* Email input section */}
-          <motion.div
-            className="w-full max-w-md"
-            initial={{ x: -30, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            <div className="bg-surface rounded-lg shadow-xl p-6 border border-border">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Mail size={20} className="text-primary-active" />
-                </div>
-                <h2 className="text-xl font-semibold text-text">Email Delivery</h2>
-              </div>
-
-              {!isEmailSent ? (
-                <>
-                  <div className="relative mb-4">
-                    <input
-                      type="email"
-                      value={localEmail}
-                      onChange={(e) => setLocalEmail(e.target.value)}
-                      placeholder="your@email.com"
-                      className="w-full px-5 py-4 rounded-lg border-2 border-border focus:border-primary focus:outline-none text-lg transition-colors"
-                    />
-                    <Mail size={20} className="absolute right-4 top-1/2 -translate-y-1/2 text-text-subtle" />
-                  </div>
-                  <motion.button
-                    onClick={handleEmailSubmit}
-                    disabled={!localEmail || !localEmail.includes('@')}
-                    className="w-full py-4 rounded-lg bg-primary text-text font-semibold text-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-transform"
-                    whileTap={{ scale: 0.98 }}
-                  >
-                    <span className="flex items-center justify-center gap-2">
-                      <Send size={20} />
-                      Send to Email
-                    </span>
-                  </motion.button>
-                </>
-              ) : (
-                <motion.div
-                  initial={{ scale: 0.9, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  className="text-center py-4"
-                >
-                  <CheckCircle size={48} className="mx-auto text-success mb-3" />
-                  <p className="text-text font-semibold">Email sent!</p>
-                  <p className="text-text-muted text-sm mt-1">Check your inbox shortly</p>
-                </motion.div>
-              )}
-            </div>
-          </motion.div>
-
-          {/* Divider */}
-          <div className="hidden md:flex flex-col items-center gap-2">
-            <div className="w-px h-16 bg-border" />
-            <span className="text-text-subtle font-medium">OR</span>
-            <div className="w-px h-16 bg-border" />
-          </div>
-          <div className="md:hidden flex items-center gap-2 w-full">
-            <div className="flex-1 h-px bg-border" />
-            <span className="text-text-subtle font-medium">OR</span>
-            <div className="flex-1 h-px bg-border" />
-          </div>
-
-          {/* QR Code section */}
-          <motion.div
-            className="w-full max-w-md"
-            initial={{ x: 30, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            transition={{ delay: 0.4 }}
-          >
-            <div className="bg-surface rounded-lg shadow-xl p-6 border border-border text-center">
-              <div className="flex items-center justify-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-full bg-primary-subtle flex items-center justify-center">
-                  <QrCode size={20} className="text-text" />
-                </div>
-                <h2 className="text-xl font-semibold text-text">Scan to Download</h2>
-              </div>
-
-              <div className="w-48 h-48 mx-auto mb-4 p-4 bg-bg rounded-lg border-2 border-dashed border-border flex items-center justify-center">
-                {downloadUrl ? <QRCodeSVG
-                  value={downloadUrl}
-                  size={160}
-                  level="H"
-                  includeMargin={false}
-                  fgColor="#1E293B"
-                /> : <p>{error || 'Preparing your photo'}</p>}
-              </div>
-
-              <p className="text-text-muted text-sm">
-                Scan with your phone camera to download instantly
-              </p>
-            </div>
-          </motion.div>
+      {sessionID && !preparing && !downloadUrl && (
+        <div role="alert" className="card max-w-xl">
+          <h2 className="text-xl font-semibold">The download is not ready</h2>
+          <p className="mt-2 text-text-muted">
+            Your photos were uploaded, but the booth could not put them together ({failure}). Give the staff this number:
+          </p>
+          <p className="mt-3 text-3xl font-semibold uppercase">{sessionID.slice(0, 8)}</p>
+          <button onClick={prepare} className="btn-outline mt-6">
+            Try again
+          </button>
         </div>
+      )}
 
-        {/* Bottom buttons */}
-        <motion.div
-          className="mt-6 flex gap-4"
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.5 }}
-        >
-          <motion.button
-            onClick={handleSkip}
-            className="flex-1 py-4 rounded-lg bg-surface-alt text-text font-semibold text-lg flex items-center justify-center gap-2 active:scale-95 transition-transform"
-            whileTap={{ scale: 0.95 }}
-          >
-            <SkipForward size={20} />
-            Skip for Now
-          </motion.button>
-          <motion.button
-            onClick={handleContinue}
-            className="flex-1 py-4 rounded-lg bg-primary text-text font-semibold text-lg shadow-md flex items-center justify-center gap-2 active:scale-95 transition-transform"
-            whileTap={{ scale: 0.95 }}
-          >
-            Continue
-          </motion.button>
-        </motion.div>
-      </div>
-    </motion.div>
+      {downloadUrl && (
+        <div className="grid animate-enter gap-6 md:grid-cols-2">
+          <section className="card flex flex-col items-center text-center">
+            <h2 className="text-xl font-semibold">Scan to download</h2>
+            <p className="mt-1 text-text-muted">Point your phone camera at the code.</p>
+            <div className="mt-6 rounded-sm border border-border bg-surface p-4">
+              <QRCodeSVG value={downloadUrl} size={208} level="M" role="img" aria-label="QR code with the download link" />
+            </div>
+          </section>
+
+          <section className="card">
+            <h2 className="text-xl font-semibold">Or get it by email</h2>
+            {mail === 'sent' ? (
+              <p role="status" className="mt-4">
+                Sent to <strong className="break-all font-semibold">{email}</strong>.
+              </p>
+            ) : (
+              <form onSubmit={submit} className="mt-4 space-y-4">
+                <div>
+                  <label htmlFor="kiosk-email" className="label">
+                    Email address
+                  </label>
+                  <input
+                    id="kiosk-email"
+                    type="email"
+                    required
+                    autoComplete="off"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="input min-h-14 text-lg"
+                  />
+                </div>
+                {mail === 'failed' && (
+                  <p role="alert" className="text-danger-strong">
+                    The email was not sent. Check the address, or scan the code instead.
+                  </p>
+                )}
+                <button type="submit" disabled={mail === 'sending'} className="btn-outline btn-kiosk w-full">
+                  {mail === 'sending' ? 'Sending' : 'Send email'}
+                </button>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
+    </KioskShell>
   )
 }

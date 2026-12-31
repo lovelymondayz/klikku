@@ -1,55 +1,110 @@
-import React, { useEffect, useState } from 'react'
-import { api } from '../../lib/api'
-import { Camera, Image, Printer, Mail, DollarSign, TrendingUp, Users, Monitor } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useGet } from '../../lib/useGet'
+import { dateTime, rupiah } from '../../lib/format'
+import { Empty, LoadError, Loading, PageHeader, Status } from '../../components/Page'
+import CountStrip from '../../components/CountStrip'
+import SessionRow, { type Session } from '../sessions/SessionRow'
 
-interface AnalyticsData {
+interface Totals {
   sessions: number
   photos: number
   prints: number
   emails: number
   revenue: number
-  merchants?: number
-  active_devices?: number
+}
+
+interface Device {
+  id: string
+  name: string
+  status: string
+  last_seen_at: string | null
 }
 
 export default function OverviewPage() {
-  const [data, setData] = useState<AnalyticsData | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    api.get('/analytics/overview').then((res) => {
-      setData(res.data.data)
-      setLoading(false)
-    })
-  }, [])
-
-  if (loading) return <p className="text-text-muted">Loading...</p>
-
-  const stats = [
-    { label: 'Total Sessions', value: data?.sessions || 0, icon: Camera },
-    { label: 'Photos Generated', value: data?.photos || 0, icon: Image },
-    { label: 'Prints Completed', value: data?.prints || 0, icon: Printer },
-    { label: 'Emails Sent', value: data?.emails || 0, icon: Mail },
-    { label: 'Revenue', value: `Rp ${(data?.revenue || 0).toLocaleString()}`, icon: DollarSign },
-  ]
+  const totals = useGet<Totals>('/analytics/overview')
+  const sessions = useGet<Session[]>('/sessions')
+  const devices = useGet<Device[]>('/devices')
 
   return (
     <div>
-      <h1 className="text-3xl font-semibold mb-8">Overview</h1>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {stats.map((stat) => (
-          <div key={stat.label} className="card">
-            <div className="flex items-center gap-4">
-              <div className={`w-12 h-12 rounded-lg flex items-center justify-center bg-primary-subtle text-text`}>
-                <stat.icon size={24} strokeWidth={1.5} aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-sm text-text-muted">{stat.label}</p>
-                <p className="text-2xl font-semibold">{stat.value}</p>
-              </div>
-            </div>
+      <PageHeader title="Overview" />
+
+      {totals.loading ? (
+        <Loading what="your totals" />
+      ) : totals.error || !totals.data ? (
+        <LoadError what="your totals" message={totals.error || ''} onRetry={totals.reload} />
+      ) : (
+        <section aria-label="Totals so far">
+          <CountStrip
+            counts={[
+              { label: 'Sessions', value: totals.data.sessions },
+              { label: 'Photos', value: totals.data.photos },
+              { label: 'Print jobs', value: totals.data.prints },
+              { label: 'Emails', value: totals.data.emails },
+            ]}
+          />
+          <p className="mt-3 text-text-muted">
+            Payments recorded so far: <strong className="font-semibold text-text">{rupiah(totals.data.revenue)}</strong>
+          </p>
+        </section>
+      )}
+
+      <div className="mt-10 grid gap-8 lg:grid-cols-3">
+        <section className="lg:col-span-2">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-xl font-semibold">Latest sessions</h2>
+            <Link to="/dashboard/sessions" className="inline-flex min-h-11 items-center font-semibold text-primary-ink hover:underline">
+              All sessions
+            </Link>
           </div>
-        ))}
+          {sessions.loading ? (
+            <Loading what="sessions" />
+          ) : sessions.error ? (
+            <LoadError what="sessions" message={sessions.error} onRetry={sessions.reload} />
+          ) : sessions.data?.length ? (
+            <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+              {sessions.data.slice(0, 5).map((s) => (
+                <SessionRow key={s.id} session={s} />
+              ))}
+            </ul>
+          ) : (
+            <Empty title="No sessions yet">They appear here as soon as someone starts the booth.</Empty>
+          )}
+        </section>
+
+        <section>
+          <div className="mb-3 flex min-h-11 items-center">
+            <h2 className="text-xl font-semibold">Booths</h2>
+          </div>
+          {devices.loading ? (
+            <Loading what="booths" />
+          ) : devices.error ? (
+            <LoadError what="booths" message={devices.error} onRetry={devices.reload} />
+          ) : devices.data?.length ? (
+            <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+              {devices.data.map((d) => (
+                <li key={d.id} className="flex items-center justify-between gap-3 p-4">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{d.name}</p>
+                    <p className="text-sm text-text-muted">Last seen {dateTime(d.last_seen_at)}</p>
+                  </div>
+                  <Status tone={d.status === 'online' ? 'good' : 'off'}>{d.status}</Status>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty
+              title="No booths yet"
+              action={
+                <Link to="/dashboard/devices" className="btn-outline">
+                  Add a device
+                </Link>
+              }
+            >
+              Register the tablet or computer that runs your booth.
+            </Empty>
+          )}
+        </section>
       </div>
     </div>
   )
