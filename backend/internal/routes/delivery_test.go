@@ -22,6 +22,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // fakeImmich serves assets by the id it returned on upload, as Immich does.
@@ -65,9 +66,9 @@ func solidJPEG(t *testing.T, c color.Color) []byte {
 	return buf.Bytes()
 }
 
-// The customer's path: start a session, upload four photos, get one picture back through the QR link.
-// Needs a throwaway PostgreSQL: TEST_DB_PORT on 127.0.0.1, user postgres, password test, database klikku.
-func TestPhotoDelivery(t *testing.T) {
+// testDB needs a throwaway PostgreSQL: TEST_DB_PORT on 127.0.0.1, user postgres, password test, database klikku.
+func testDB(t *testing.T) (*pgxpool.Pool, *config.Config) {
+	t.Helper()
 	if os.Getenv("TEST_DB_PORT") == "" {
 		t.Skip("TEST_DB_PORT not set")
 	}
@@ -89,16 +90,22 @@ func TestPhotoDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	if err := utils.RunMigrations(db, cfg.DBName); err != nil {
 		t.Fatal(err)
 	}
+	gin.SetMode(gin.TestMode)
+	return db, cfg
+}
+
+// The customer's path: start a session, upload four photos, get one picture back through the QR link.
+func TestPhotoDelivery(t *testing.T) {
+	db, cfg := testDB(t)
 	local, err := utils.NewStorage(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	gin.SetMode(gin.TestMode)
 	for name, store := range map[string]storage.Storage{"local": local, "immich": fakeImmich(t)} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()

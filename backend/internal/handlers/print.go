@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"klikku/internal/config"
 	"klikku/internal/storage"
@@ -96,10 +98,40 @@ func ResendEmail(db *pgxpool.Pool, store storage.Storage, cfg *config.Config) gi
 	}
 }
 
+// queuePrint adds a print job for a session of merchant, or of any merchant when that is nil, and answers the request.
+func queuePrint(c *gin.Context, db *pgxpool.Pool, merchant *string, printType string, copies int) {
+	sessionID := c.Param("id")
+	if _, err := uuid.Parse(sessionID); err != nil {
+		utils.Error(c, 404, "session not found")
+		return
+	}
+
+	var id string
+	err := db.QueryRow(context.Background(),
+		`INSERT INTO print_jobs (session_id, device_id, print_type, copies, status)
+		 SELECT id, device_id, $2, $3, 'QUEUED' FROM photobooth_sessions
+		 WHERE id = $1 AND ($4::uuid IS NULL OR merchant_id = $4)
+		 RETURNING id`,
+		sessionID, printType, copies, merchant).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		utils.Error(c, 404, "session not found")
+		return
+	}
+	if err != nil {
+		log.Printf("Failed to create print job: %v", err)
+		utils.Error(c, 500, "failed to create print job")
+		return
+	}
+
+	c.JSON(201, gin.H{
+		"id":         id,
+		"session_id": sessionID,
+		"status":     "QUEUED",
+	})
+}
+
 func CreatePrintJob(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		sessionID := c.Param("id")
-
 		var req struct {
 			PrintType string `json:"print_type"`
 			Copies    int    `json:"copies"`
@@ -115,59 +147,47 @@ func CreatePrintJob(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 			copies = 1
 		}
 
-		var deviceID string
-		err := db.QueryRow(context.Background(),
-			"SELECT device_id FROM photobooth_sessions WHERE id = $1", sessionID).Scan(&deviceID)
-		if err != nil {
-			utils.Error(c, 404, "session not found")
-			return
-		}
-
-		printJobID := uuid.New().String()
-		_, err = db.Exec(context.Background(),
-			"INSERT INTO print_jobs (id, session_id, device_id, print_type, copies, status) VALUES ($1, $2, $3, $4, $5, 'QUEUED')",
-			printJobID, sessionID, deviceID, printType, copies)
-		if err != nil {
-			utils.Error(c, 500, "failed to create print job")
-			return
-		}
-
-		c.JSON(201, gin.H{
-			"id":         printJobID,
-			"session_id": sessionID,
-			"status":     "QUEUED",
-		})
+		queuePrint(c, db, tenant(c), printType, copies)
 	}
+}
+
+const printJobColumns = `p.id, p.session_id, COALESCE(p.device_id::text, ''), COALESCE(p.print_type, ''), COALESCE(p.copies, 1), COALESCE(p.status, ''),
+	COALESCE(p.printer_name, ''), COALESCE(p.error_message, ''), p.created_at, p.printed_at`
+
+func scanPrintJob(row pgx.Row) (gin.H, error) {
+	var id, sessionID, deviceID, printType, status, printerName, errorMessage string
+	var copies int
+	var createdAt, printedAt *time.Time
+	if err := row.Scan(&id, &sessionID, &deviceID, &printType, &copies, &status, &printerName, &errorMessage, &createdAt, &printedAt); err != nil {
+		return nil, err
+	}
+	return gin.H{
+		"id":            id,
+		"session_id":    sessionID,
+		"device_id":     deviceID,
+		"print_type":    printType,
+		"copies":        copies,
+		"status":        status,
+		"printer_name":  printerName,
+		"error_message": errorMessage,
+		"created_at":    createdAt,
+		"printed_at":    printedAt,
+	}, nil
 }
 
 func GetPrintJob(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.Param("id")
-
-		var sessionID, deviceID, printType, status, printerName, errorMessage string
-		var copies int
-		var createdAt, printedAt *time.Time
-
-		err := db.QueryRow(context.Background(),
-			"SELECT id, session_id, device_id, print_type, copies, status, printer_name, error_message, created_at, printed_at FROM print_jobs WHERE id = $1",
-			id).Scan(&id, &sessionID, &deviceID, &printType, &copies, &status, &printerName, &errorMessage, &createdAt, &printedAt)
+		job, err := scanPrintJob(db.QueryRow(context.Background(),
+			"SELECT "+printJobColumns+` FROM print_jobs p
+			 JOIN photobooth_sessions s ON s.id = p.session_id
+			 WHERE p.id = $1 AND ($2::uuid IS NULL OR s.merchant_id = $2)`,
+			c.Param("id"), tenant(c)))
 		if err != nil {
 			utils.Error(c, 404, "print job not found")
 			return
 		}
 
-		utils.Success(c, gin.H{
-			"id":            id,
-			"session_id":    sessionID,
-			"device_id":     deviceID,
-			"print_type":    printType,
-			"copies":        copies,
-			"status":        status,
-			"printer_name":  printerName,
-			"error_message": errorMessage,
-			"created_at":    createdAt,
-			"printed_at":    printedAt,
-		})
+		utils.Success(c, job)
 	}
 }
 
@@ -185,22 +205,22 @@ func UpdatePrintJobStatus(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if req.Status == "PRINTED" {
-			_, err := db.Exec(context.Background(),
-				"UPDATE print_jobs SET status = $1, printer_name = $2, printed_at = NOW() WHERE id = $3",
-				req.Status, req.PrinterName, id)
-			if err != nil {
-				utils.Error(c, 500, "failed to update")
-				return
-			}
-		} else {
-			_, err := db.Exec(context.Background(),
-				"UPDATE print_jobs SET status = $1, printer_name = $2, error_message = $3 WHERE id = $4",
-				req.Status, req.PrinterName, req.ErrorMessage, id)
-			if err != nil {
-				utils.Error(c, 500, "failed to update")
-				return
-			}
+		result, err := db.Exec(context.Background(),
+			`UPDATE print_jobs p SET
+				status = $1::text,
+				printer_name = $2,
+				error_message = CASE WHEN $1::text = 'PRINTED' THEN p.error_message ELSE $3 END,
+				printed_at = CASE WHEN $1::text = 'PRINTED' THEN NOW() ELSE p.printed_at END
+			 FROM photobooth_sessions s
+			 WHERE p.id = $4 AND s.id = p.session_id AND ($5::uuid IS NULL OR s.merchant_id = $5)`,
+			req.Status, req.PrinterName, req.ErrorMessage, id, tenant(c))
+		if err != nil {
+			utils.Error(c, 500, "failed to update")
+			return
+		}
+		if result.RowsAffected() == 0 {
+			utils.Error(c, 404, "print job not found")
+			return
 		}
 
 		utils.Message(c, "print job updated")
@@ -215,71 +235,33 @@ func ListPrintJobs(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(context.Background(),
-			`SELECT p.id, p.session_id, p.device_id, p.print_type, p.copies, p.status, p.printer_name, p.error_message, p.created_at, p.printed_at
-			 FROM print_jobs p
+		listRows(c, db, "print jobs", scanPrintJob,
+			"SELECT "+printJobColumns+` FROM print_jobs p
 			 JOIN photobooth_sessions s ON s.id = p.session_id
 			 WHERE s.merchant_id = $1
-			 ORDER BY p.created_at DESC LIMIT 50`,
-			merchantID)
-		if err != nil {
-			utils.Error(c, 500, "failed to fetch print jobs")
-			return
-		}
-		defer rows.Close()
-
-		var jobs []gin.H
-		for rows.Next() {
-			var id, sessionID, deviceID, printType, status, printerName, errorMessage string
-			var copies int
-			var createdAt, printedAt *time.Time
-			rows.Scan(&id, &sessionID, &deviceID, &printType, &copies, &status, &printerName, &errorMessage, &createdAt, &printedAt)
-			jobs = append(jobs, gin.H{
-				"id":            id,
-				"session_id":    sessionID,
-				"device_id":     deviceID,
-				"print_type":    printType,
-				"copies":        copies,
-				"status":        status,
-				"printer_name":  printerName,
-				"error_message": errorMessage,
-				"created_at":    createdAt,
-				"printed_at":    printedAt,
-			})
-		}
-
-		utils.Success(c, jobs)
+			 ORDER BY p.created_at DESC LIMIT 50`, merchantID)
 	}
 }
 
 func Reprint(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		sessionID := c.Param("id")
-
-		var deviceID string
-		err := db.QueryRow(context.Background(),
-			"SELECT device_id FROM photobooth_sessions WHERE id = $1", sessionID).Scan(&deviceID)
-		if err != nil {
-			utils.Error(c, 404, "session not found")
-			return
-		}
-
-		printJobID := uuid.New().String()
-		_, err = db.Exec(context.Background(),
-			"INSERT INTO print_jobs (id, session_id, device_id, print_type, copies, status) VALUES ($1, $2, $3, '4x6', 1, 'QUEUED')",
-			printJobID, sessionID, deviceID)
-		if err != nil {
-			log.Printf("Failed to create reprint job: %v", err)
-			utils.Error(c, 500, "failed to create reprint job")
-			return
-		}
-
-		c.JSON(201, gin.H{
-			"id":         printJobID,
-			"session_id": sessionID,
-			"status":     "QUEUED",
-		})
+		queuePrint(c, db, tenant(c), "4x6", 1)
 	}
+}
+
+func scanPendingJob(row pgx.Row) (gin.H, error) {
+	var id, sessionID, printType, finalImageURL string
+	var copies int
+	if err := row.Scan(&id, &sessionID, &printType, &copies, &finalImageURL); err != nil {
+		return nil, err
+	}
+	return gin.H{
+		"id":              id,
+		"session_id":      sessionID,
+		"print_type":      printType,
+		"copies":          copies,
+		"final_image_url": finalImageURL,
+	}, nil
 }
 
 func GetPendingPrintJobs(db *pgxpool.Pool) gin.HandlerFunc {
@@ -290,62 +272,28 @@ func GetPendingPrintJobs(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(context.Background(),
-			`SELECT p.id, p.session_id, p.print_type, p.copies, s.final_image_url
+		var owned bool
+		err := db.QueryRow(context.Background(),
+			"SELECT EXISTS(SELECT 1 FROM devices WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2))",
+			deviceID, tenant(c)).Scan(&owned)
+		if err != nil || !owned {
+			utils.Error(c, 404, "device not found")
+			return
+		}
+
+		listRows(c, db, "print jobs", scanPendingJob,
+			`SELECT p.id, p.session_id, COALESCE(p.print_type, ''), COALESCE(p.copies, 1), COALESCE(s.final_image_url, '')
 			 FROM print_jobs p
 			 JOIN photobooth_sessions s ON s.id = p.session_id
 			 WHERE p.device_id = $1 AND p.status = 'QUEUED'
-			 ORDER BY p.created_at LIMIT 10`,
-			deviceID)
-		if err != nil {
-			utils.Error(c, 500, "failed to fetch print jobs")
-			return
-		}
-		defer rows.Close()
-
-		var jobs []gin.H
-		for rows.Next() {
-			var id, sessionID, printType, finalImageURL string
-			var copies int
-			rows.Scan(&id, &sessionID, &printType, &copies, &finalImageURL)
-			jobs = append(jobs, gin.H{
-				"id":              id,
-				"session_id":      sessionID,
-				"print_type":      printType,
-				"copies":          copies,
-				"final_image_url": finalImageURL,
-			})
-		}
-
-		utils.Success(c, jobs)
+			 ORDER BY p.created_at LIMIT 10`, deviceID)
 	}
 }
 
+// AutoPrintJob is for the booth, which has no login: knowing the session id is enough.
 func AutoPrintJob(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		sessionID := c.Param("id")
-
-		var deviceID string
-		err := db.QueryRow(context.Background(),
-			"SELECT device_id FROM photobooth_sessions WHERE id = $1", sessionID).Scan(&deviceID)
-		if err != nil {
-			utils.Error(c, 404, "session not found")
-			return
-		}
-
-		printJobID := uuid.New().String()
-		_, err = db.Exec(context.Background(),
-			"INSERT INTO print_jobs (id, session_id, device_id, print_type, copies, status) VALUES ($1, $2, $3, '4x6', 1, 'QUEUED')",
-			printJobID, sessionID, deviceID)
-		if err != nil {
-			utils.Error(c, 500, "failed to create print job")
-			return
-		}
-
-		c.JSON(201, gin.H{
-			"id":     printJobID,
-			"status": "QUEUED",
-		})
+		queuePrint(c, db, nil, "4x6", 1)
 	}
 }
 

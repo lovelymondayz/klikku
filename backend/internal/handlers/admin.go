@@ -12,7 +12,7 @@ import (
 func AdminListMerchants(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rows, err := db.Query(context.Background(),
-			"SELECT id, business_name, slug, logo_url, primary_color, subscription_status, created_at FROM merchants ORDER BY created_at DESC")
+			"SELECT id, business_name, slug, COALESCE(logo_url, ''), COALESCE(primary_color, ''), COALESCE(subscription_status, ''), created_at FROM merchants ORDER BY created_at DESC")
 		if err != nil {
 			utils.Error(c, 500, "failed to fetch merchants")
 			return

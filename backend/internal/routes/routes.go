@@ -40,9 +40,7 @@ func Setup(app *gin.Engine, db *pgxpool.Pool, store storage.Storage, cfg *config
 
 	// Merchant-scoped routes
 	merchant := auth.Group("/")
-	merchant.Use(func(c *gin.Context) {
-		middleware.TenantMiddleware(c)
-	})
+	merchant.Use(middleware.TenantMiddleware, middleware.UUIDParam)
 
 	// Campaigns
 	merchant.GET("/campaigns", handlers.ListCampaigns(db))

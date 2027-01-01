@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"klikku/internal/storage"
 	"klikku/internal/utils"
@@ -203,6 +204,30 @@ func DownloadSession(db *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
+const sessionColumns = `id, merchant_id, COALESCE(device_id::text, ''), COALESCE(campaign_id::text, ''), COALESCE(template_id::text, ''),
+	COALESCE(status, ''), COALESCE(payment_status, ''), COALESCE(email, ''), COALESCE(final_image_url, ''), created_at, completed_at`
+
+func scanSession(row pgx.Row) (gin.H, error) {
+	var id, mID, deviceID, campaignID, templateID, status, paymentStatus, email, finalImageURL string
+	var createdAt, completedAt *time.Time
+	if err := row.Scan(&id, &mID, &deviceID, &campaignID, &templateID, &status, &paymentStatus, &email, &finalImageURL, &createdAt, &completedAt); err != nil {
+		return nil, err
+	}
+	return gin.H{
+		"id":              id,
+		"merchant_id":     mID,
+		"device_id":       deviceID,
+		"campaign_id":     campaignID,
+		"template_id":     templateID,
+		"status":          status,
+		"payment_status":  paymentStatus,
+		"email":           email,
+		"final_image_url": finalImageURL,
+		"created_at":      createdAt,
+		"completed_at":    completedAt,
+	}, nil
+}
+
 func ListSessions(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		merchantID := getMerchantID(c)
@@ -211,101 +236,51 @@ func ListSessions(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(context.Background(),
-			`SELECT id, merchant_id, COALESCE(device_id::text, ''), COALESCE(campaign_id::text, ''), COALESCE(template_id::text, ''), status, payment_status, COALESCE(email, ''), COALESCE(final_image_url, ''), created_at, completed_at
-			 FROM photobooth_sessions WHERE merchant_id = $1 ORDER BY created_at DESC LIMIT 50`,
-			merchantID)
-		if err != nil {
-			utils.Error(c, 500, "failed to fetch sessions")
-			return
-		}
-		defer rows.Close()
-
-		var sessions []map[string]interface{}
-		for rows.Next() {
-			var id, mID, deviceID, campaignID, templateID, status, paymentStatus, email string
-			var finalImageURL string
-			var createdAt time.Time
-			var completedAt *time.Time
-			err := rows.Scan(&id, &mID, &deviceID, &campaignID, &templateID, &status, &paymentStatus, &email, &finalImageURL, &createdAt, &completedAt)
-			if err != nil {
-				continue
-			}
-			sessions = append(sessions, map[string]interface{}{
-				"id":              id,
-				"merchant_id":     mID,
-				"device_id":       deviceID,
-				"campaign_id":     campaignID,
-				"template_id":     templateID,
-				"status":          status,
-				"payment_status":  paymentStatus,
-				"email":           email,
-				"final_image_url": finalImageURL,
-				"created_at":      createdAt,
-				"completed_at":    completedAt,
-			})
-		}
-
-		utils.Success(c, sessions)
+		listRows(c, db, "sessions", scanSession,
+			"SELECT "+sessionColumns+" FROM photobooth_sessions WHERE merchant_id = $1 ORDER BY created_at DESC LIMIT 50", merchantID)
 	}
+}
+
+func scanPhoto(row pgx.Row) (gin.H, error) {
+	var id, originalURL, processedURL, finalURL string
+	var position int
+	if err := row.Scan(&id, &originalURL, &processedURL, &finalURL, &position); err != nil {
+		return nil, err
+	}
+	return gin.H{
+		"id":            id,
+		"original_url":  originalURL,
+		"processed_url": processedURL,
+		"final_url":     finalURL,
+		"position":      position,
+	}, nil
 }
 
 func GetSessionDetail(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
-
-		var mID, deviceID, campaignID, templateID, status, paymentStatus, email string
-		var finalImageURL string
-		var createdAt time.Time
-		var completedAt *time.Time
-
-		err := db.QueryRow(context.Background(),
-			`SELECT id, merchant_id, COALESCE(device_id::text, ''), COALESCE(campaign_id::text, ''), COALESCE(template_id::text, ''), status, payment_status, COALESCE(email, ''), COALESCE(final_image_url, ''), created_at, completed_at
-			 FROM photobooth_sessions WHERE id = $1`, id).Scan(
-			&id, &mID, &deviceID, &campaignID, &templateID, &status, &paymentStatus, &email, &finalImageURL, &createdAt, &completedAt)
+		session, err := scanSession(db.QueryRow(context.Background(),
+			"SELECT "+sessionColumns+" FROM photobooth_sessions WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)",
+			id, tenant(c)))
 		if err != nil {
 			utils.Error(c, 404, "session not found")
 			return
 		}
 
-		session := map[string]interface{}{
-			"id":              id,
-			"merchant_id":     mID,
-			"device_id":       deviceID,
-			"campaign_id":     campaignID,
-			"template_id":     templateID,
-			"status":          status,
-			"payment_status":  paymentStatus,
-			"email":           email,
-			"final_image_url": finalImageURL,
-			"created_at":      createdAt,
-			"completed_at":    completedAt,
-		}
-
 		rows, err := db.Query(context.Background(),
-			"SELECT id, original_url, COALESCE(processed_url, ''), COALESCE(final_url, ''), position FROM photos WHERE session_id = $1 ORDER BY position",
+			"SELECT id, original_url, COALESCE(processed_url, ''), COALESCE(final_url, ''), COALESCE(position, 0) FROM photos WHERE session_id = $1 ORDER BY position",
 			id)
 		if err != nil {
 			utils.Error(c, 500, "failed to fetch photos")
 			return
 		}
-		defer rows.Close()
-
-		var photos []map[string]interface{}
-		for rows.Next() {
-			var photoID, originalURL, processedURL, finalURL string
-			var position int
-			rows.Scan(&photoID, &originalURL, &processedURL, &finalURL, &position)
-			photos = append(photos, map[string]interface{}{
-				"id":            photoID,
-				"original_url":  originalURL,
-				"processed_url": processedURL,
-				"final_url":     finalURL,
-				"position":      position,
-			})
+		photos, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (gin.H, error) { return scanPhoto(row) })
+		if err != nil {
+			utils.Error(c, 500, "failed to fetch photos")
+			return
 		}
 
-		utils.Success(c, map[string]interface{}{
+		utils.Success(c, gin.H{
 			"session": session,
 			"photos":  photos,
 		})
@@ -313,17 +288,7 @@ func GetSessionDetail(db *pgxpool.Pool) gin.HandlerFunc {
 }
 
 func DeleteSession(db *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		id := c.Param("id")
-
-		_, err := db.Exec(context.Background(), "DELETE FROM photobooth_sessions WHERE id = $1", id)
-		if err != nil {
-			utils.Error(c, 500, "failed to delete session")
-			return
-		}
-
-		utils.Message(c, "session deleted")
-	}
+	return deleteOwned(db, "session", "DELETE FROM photobooth_sessions WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)")
 }
 
 func GetBranding(db *pgxpool.Pool) gin.HandlerFunc {
@@ -339,7 +304,9 @@ func GetBranding(db *pgxpool.Pool) gin.HandlerFunc {
 		var emailDesign, socialLinks map[string]interface{}
 
 		err := db.QueryRow(context.Background(),
-			"SELECT business_name, logo_url, primary_color, secondary_color, font, welcome_message, idle_background_url, email_design, social_links FROM merchants WHERE id = $1",
+			`SELECT business_name, COALESCE(logo_url, ''), COALESCE(primary_color, ''), COALESCE(secondary_color, ''), COALESCE(font, ''),
+				COALESCE(welcome_message, ''), COALESCE(idle_background_url, ''), email_design, social_links
+			 FROM merchants WHERE id = $1`,
 			merchantID).Scan(&businessName, &logoURL, &primaryColor, &secondaryColor, &font, &welcomeMessage, &idleBackgroundURL, &emailDesign, &socialLinks)
 		if err != nil {
 			utils.Error(c, 404, "merchant not found")
@@ -406,6 +373,28 @@ func UpdateBranding(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 	}
 }
 
+const deviceColumns = "id, merchant_id, name, device_token, COALESCE(status, ''), COALESCE(current_campaign_id::text, ''), printer_config, last_seen_at, created_at"
+
+func scanDevice(row pgx.Row) (gin.H, error) {
+	var id, mID, name, deviceToken, status, currentCampaignID string
+	var printerConfig map[string]interface{}
+	var lastSeenAt, createdAt *time.Time
+	if err := row.Scan(&id, &mID, &name, &deviceToken, &status, &currentCampaignID, &printerConfig, &lastSeenAt, &createdAt); err != nil {
+		return nil, err
+	}
+	return gin.H{
+		"id":                  id,
+		"merchant_id":         mID,
+		"name":                name,
+		"device_token":        deviceToken,
+		"status":              status,
+		"current_campaign_id": currentCampaignID,
+		"printer_config":      printerConfig,
+		"last_seen_at":        lastSeenAt,
+		"created_at":          createdAt,
+	}, nil
+}
+
 func ListDevices(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		merchantID := getMerchantID(c)
@@ -414,38 +403,8 @@ func ListDevices(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(context.Background(),
-			"SELECT id, merchant_id, name, device_token, status, current_campaign_id, printer_config, last_seen_at, created_at FROM devices WHERE merchant_id = $1 ORDER BY created_at DESC",
-			merchantID)
-		if err != nil {
-			utils.Error(c, 500, "failed to fetch devices")
-			return
-		}
-		defer rows.Close()
-
-		var devices []map[string]interface{}
-		for rows.Next() {
-			var id, mID, name, deviceToken, status, currentCampaignID string
-			var printerConfig map[string]interface{}
-			var lastSeenAt, createdAt time.Time
-			err := rows.Scan(&id, &mID, &name, &deviceToken, &status, &currentCampaignID, &printerConfig, &lastSeenAt, &createdAt)
-			if err != nil {
-				continue
-			}
-			devices = append(devices, map[string]interface{}{
-				"id":                  id,
-				"merchant_id":         mID,
-				"name":                name,
-				"device_token":        deviceToken,
-				"status":              status,
-				"current_campaign_id": currentCampaignID,
-				"printer_config":      printerConfig,
-				"last_seen_at":        lastSeenAt,
-				"created_at":          createdAt,
-			})
-		}
-
-		utils.Success(c, devices)
+		listRows(c, db, "devices", scanDevice,
+			"SELECT "+deviceColumns+" FROM devices WHERE merchant_id = $1 ORDER BY created_at DESC", merchantID)
 	}
 }
 
@@ -492,31 +451,15 @@ func CreateDevice(db *pgxpool.Pool) gin.HandlerFunc {
 
 func GetDevice(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.Param("id")
-
-		var mID, name, deviceToken, status, currentCampaignID string
-		var printerConfig map[string]interface{}
-		var lastSeenAt, createdAt time.Time
-
-		err := db.QueryRow(context.Background(),
-			"SELECT id, merchant_id, name, device_token, status, current_campaign_id, printer_config, last_seen_at, created_at FROM devices WHERE id = $1",
-			id).Scan(&id, &mID, &name, &deviceToken, &status, &currentCampaignID, &printerConfig, &lastSeenAt, &createdAt)
+		device, err := scanDevice(db.QueryRow(context.Background(),
+			"SELECT "+deviceColumns+" FROM devices WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)",
+			c.Param("id"), tenant(c)))
 		if err != nil {
 			utils.Error(c, 404, "device not found")
 			return
 		}
 
-		utils.Success(c, map[string]interface{}{
-			"id":                  id,
-			"merchant_id":         mID,
-			"name":                name,
-			"device_token":        deviceToken,
-			"status":              status,
-			"current_campaign_id": currentCampaignID,
-			"printer_config":      printerConfig,
-			"last_seen_at":        lastSeenAt,
-			"created_at":          createdAt,
-		})
+		utils.Success(c, device)
 	}
 }
 
@@ -535,15 +478,29 @@ func UpdateDevice(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		_, err := db.Exec(context.Background(),
-			`UPDATE devices SET 
+		var merchantID string
+		err := db.QueryRow(context.Background(),
+			"SELECT merchant_id FROM devices WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)",
+			id, tenant(c)).Scan(&merchantID)
+		if err != nil {
+			utils.Error(c, 404, "device not found")
+			return
+		}
+		if req.CurrentCampaignID != "" && !ownsCampaign(db, req.CurrentCampaignID, merchantID) {
+			utils.Error(c, 404, "campaign not found")
+			return
+		}
+
+		_, err = db.Exec(context.Background(),
+			`UPDATE devices SET
 				name = COALESCE(NULLIF($1, ''), name),
 				status = COALESCE(NULLIF($2, ''), status),
-				current_campaign_id = COALESCE(NULLIF($3, ''), current_campaign_id),
+				current_campaign_id = COALESCE(NULLIF($3, '')::uuid, current_campaign_id),
 				printer_config = COALESCE($4, printer_config)
-			 WHERE id = $5`,
-			req.Name, req.Status, req.CurrentCampaignID, req.PrinterConfig, id)
+			 WHERE id = $5 AND merchant_id = $6`,
+			req.Name, req.Status, req.CurrentCampaignID, req.PrinterConfig, id, merchantID)
 		if err != nil {
+			log.Printf("Failed to update device %s: %v", id, err)
 			utils.Error(c, 500, "failed to update device")
 			return
 		}
@@ -553,17 +510,7 @@ func UpdateDevice(db *pgxpool.Pool) gin.HandlerFunc {
 }
 
 func DeleteDevice(db *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		id := c.Param("id")
-
-		_, err := db.Exec(context.Background(), "DELETE FROM devices WHERE id = $1", id)
-		if err != nil {
-			utils.Error(c, 500, "failed to delete device")
-			return
-		}
-
-		utils.Message(c, "device deleted")
-	}
+	return deleteOwned(db, "device", "DELETE FROM devices WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)")
 }
 
 func GetAnalyticsOverview(db *pgxpool.Pool) gin.HandlerFunc {

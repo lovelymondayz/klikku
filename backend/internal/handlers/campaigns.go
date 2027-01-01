@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"klikku/internal/utils"
 )
@@ -38,6 +40,28 @@ func getDefaultStatus(status string) string {
 	return status
 }
 
+const campaignColumns = "id, merchant_id, name, COALESCE(description, ''), start_date, end_date, COALESCE(status, ''), promotion_config, created_at"
+
+func scanCampaign(row pgx.Row) (gin.H, error) {
+	var id, mID, name, description, status string
+	var startDate, endDate, createdAt *time.Time
+	var promotionConfig map[string]interface{}
+	if err := row.Scan(&id, &mID, &name, &description, &startDate, &endDate, &status, &promotionConfig, &createdAt); err != nil {
+		return nil, err
+	}
+	return gin.H{
+		"id":               id,
+		"merchant_id":      mID,
+		"name":             name,
+		"description":      description,
+		"start_date":       startDate,
+		"end_date":         endDate,
+		"status":           status,
+		"promotion_config": promotionConfig,
+		"created_at":       createdAt,
+	}, nil
+}
+
 func ListCampaigns(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		merchantID := getMerchantID(c)
@@ -46,38 +70,8 @@ func ListCampaigns(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(context.Background(),
-			"SELECT id, merchant_id, name, description, start_date, end_date, status, promotion_config, created_at FROM campaigns WHERE merchant_id = $1 ORDER BY created_at DESC",
-			merchantID)
-		if err != nil {
-			utils.Error(c, 500, "failed to fetch campaigns")
-			return
-		}
-		defer rows.Close()
-
-		var campaigns []map[string]interface{}
-		for rows.Next() {
-			var id, mID, name, description, status string
-			var startDate, endDate, createdAt time.Time
-			var promotionConfig map[string]interface{}
-			err := rows.Scan(&id, &mID, &name, &description, &startDate, &endDate, &status, &promotionConfig, &createdAt)
-			if err != nil {
-				continue
-			}
-			campaigns = append(campaigns, map[string]interface{}{
-				"id":               id,
-				"merchant_id":      mID,
-				"name":             name,
-				"description":      description,
-				"start_date":       startDate,
-				"end_date":         endDate,
-				"status":           status,
-				"promotion_config": promotionConfig,
-				"created_at":       createdAt,
-			})
-		}
-
-		utils.Success(c, campaigns)
+		listRows(c, db, "campaigns", scanCampaign,
+			"SELECT "+campaignColumns+" FROM campaigns WHERE merchant_id = $1 ORDER BY created_at DESC", merchantID)
 	}
 }
 
@@ -128,31 +122,15 @@ func CreateCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 
 func GetCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.Param("id")
-
-		var mID, name, description, status string
-		var startDate, endDate, createdAt time.Time
-		var promotionConfig map[string]interface{}
-
-		err := db.QueryRow(context.Background(),
-			"SELECT id, merchant_id, name, description, start_date, end_date, status, promotion_config, created_at FROM campaigns WHERE id = $1",
-			id).Scan(&id, &mID, &name, &description, &startDate, &endDate, &status, &promotionConfig, &createdAt)
+		campaign, err := scanCampaign(db.QueryRow(context.Background(),
+			"SELECT "+campaignColumns+" FROM campaigns WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)",
+			c.Param("id"), tenant(c)))
 		if err != nil {
 			utils.Error(c, 404, "campaign not found")
 			return
 		}
 
-		utils.Success(c, map[string]interface{}{
-			"id":               id,
-			"merchant_id":      mID,
-			"name":             name,
-			"description":      description,
-			"start_date":       startDate,
-			"end_date":         endDate,
-			"status":           status,
-			"promotion_config": promotionConfig,
-			"created_at":       createdAt,
-		})
+		utils.Success(c, campaign)
 	}
 }
 
@@ -197,12 +175,16 @@ func UpdateCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		query += strings.Join(updates, ", ") + " WHERE id = $" + string(rune('0'+argIdx))
-		args = append(args, id)
+		query += strings.Join(updates, ", ") + fmt.Sprintf(" WHERE id = $%d AND ($%d::uuid IS NULL OR merchant_id = $%d)", argIdx, argIdx+1, argIdx+1)
+		args = append(args, id, tenant(c))
 
-		_, err := db.Exec(context.Background(), query, args...)
+		result, err := db.Exec(context.Background(), query, args...)
 		if err != nil {
 			utils.Error(c, 500, "failed to update campaign")
+			return
+		}
+		if result.RowsAffected() == 0 {
+			utils.Error(c, 404, "campaign not found")
 			return
 		}
 
@@ -211,17 +193,37 @@ func UpdateCampaign(db *pgxpool.Pool) gin.HandlerFunc {
 }
 
 func DeleteCampaign(db *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		id := c.Param("id")
+	return deleteOwned(db, "campaign", "DELETE FROM campaigns WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)")
+}
 
-		_, err := db.Exec(context.Background(), "DELETE FROM campaigns WHERE id = $1", id)
-		if err != nil {
-			utils.Error(c, 500, "failed to delete campaign")
-			return
-		}
+const templateColumns = `id, merchant_id, COALESCE(campaign_id::text, ''), name, COALESCE(preview_url, ''), layout_config, COALESCE(overlay_url, ''),
+	COALESCE(output_width, 0), COALESCE(output_height, 0), COALESCE(photo_count, 0), COALESCE(price, 0), COALESCE(active, false), created_at`
 
-		utils.Message(c, "campaign deleted")
+func scanTemplate(row pgx.Row) (gin.H, error) {
+	var id, mID, campaignID, name, previewURL, overlayURL string
+	var layoutConfig map[string]interface{}
+	var outputWidth, outputHeight, photoCount int
+	var price float64
+	var active bool
+	var createdAt *time.Time
+	if err := row.Scan(&id, &mID, &campaignID, &name, &previewURL, &layoutConfig, &overlayURL, &outputWidth, &outputHeight, &photoCount, &price, &active, &createdAt); err != nil {
+		return nil, err
 	}
+	return gin.H{
+		"id":            id,
+		"merchant_id":   mID,
+		"campaign_id":   campaignID,
+		"name":          name,
+		"preview_url":   previewURL,
+		"layout_config": layoutConfig,
+		"overlay_url":   overlayURL,
+		"output_width":  outputWidth,
+		"output_height": outputHeight,
+		"photo_count":   photoCount,
+		"price":         price,
+		"active":        active,
+		"created_at":    createdAt,
+	}, nil
 }
 
 func ListTemplates(db *pgxpool.Pool) gin.HandlerFunc {
@@ -232,45 +234,8 @@ func ListTemplates(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(context.Background(),
-			"SELECT id, merchant_id, campaign_id, name, preview_url, layout_config, overlay_url, output_width, output_height, photo_count, price, active, created_at FROM templates WHERE merchant_id = $1 ORDER BY created_at DESC",
-			merchantID)
-		if err != nil {
-			utils.Error(c, 500, "failed to fetch templates")
-			return
-		}
-		defer rows.Close()
-
-		var templates []map[string]interface{}
-		for rows.Next() {
-			var id, mID, campaignID, name, previewURL, overlayURL string
-			var layoutConfig map[string]interface{}
-			var outputWidth, outputHeight, photoCount int
-			var price float64
-			var active bool
-			var createdAt time.Time
-			err := rows.Scan(&id, &mID, &campaignID, &name, &previewURL, &layoutConfig, &overlayURL, &outputWidth, &outputHeight, &photoCount, &price, &active, &createdAt)
-			if err != nil {
-				continue
-			}
-			templates = append(templates, map[string]interface{}{
-				"id":            id,
-				"merchant_id":   mID,
-				"campaign_id":   campaignID,
-				"name":          name,
-				"preview_url":   previewURL,
-				"layout_config": layoutConfig,
-				"overlay_url":   overlayURL,
-				"output_width":  outputWidth,
-				"output_height": outputHeight,
-				"photo_count":   photoCount,
-				"price":         price,
-				"active":        active,
-				"created_at":    createdAt,
-			})
-		}
-
-		utils.Success(c, templates)
+		listRows(c, db, "templates", scanTemplate,
+			"SELECT "+templateColumns+" FROM templates WHERE merchant_id = $1 ORDER BY created_at DESC", merchantID)
 	}
 }
 
@@ -311,6 +276,10 @@ func CreateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 		// Handle campaign_id - empty string means NULL
 		var campaignID *string
 		if req.CampaignID != "" {
+			if !ownsCampaign(db, req.CampaignID, merchantID) {
+				utils.Error(c, 404, "campaign not found")
+				return
+			}
 			campaignID = &req.CampaignID
 		}
 
@@ -319,7 +288,7 @@ func CreateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 			merchantID, campaignID, req.Name, layoutConfig, req.OverlayURL, outputWidth, outputHeight, photoCount, req.Price, req.Active).Scan(&id)
 		if err != nil {
-			utils.Error(c, 500, "failed to create template: "+err.Error())
+			utils.Error(c, 500, "failed to create template")
 			return
 		}
 
@@ -329,38 +298,15 @@ func CreateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 
 func GetTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.Param("id")
-
-		var mID, campaignID, name, previewURL, overlayURL string
-		var layoutConfig map[string]interface{}
-		var outputWidth, outputHeight, photoCount int
-		var price float64
-		var active bool
-		var createdAt time.Time
-
-		err := db.QueryRow(context.Background(),
-			"SELECT id, merchant_id, campaign_id, name, preview_url, layout_config, overlay_url, output_width, output_height, photo_count, price, active, created_at FROM templates WHERE id = $1",
-			id).Scan(&id, &mID, &campaignID, &name, &previewURL, &layoutConfig, &overlayURL, &outputWidth, &outputHeight, &photoCount, &price, &active, &createdAt)
+		template, err := scanTemplate(db.QueryRow(context.Background(),
+			"SELECT "+templateColumns+" FROM templates WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)",
+			c.Param("id"), tenant(c)))
 		if err != nil {
 			utils.Error(c, 404, "template not found")
 			return
 		}
 
-		utils.Success(c, map[string]interface{}{
-			"id":            id,
-			"merchant_id":   mID,
-			"campaign_id":   campaignID,
-			"name":          name,
-			"preview_url":   previewURL,
-			"layout_config": layoutConfig,
-			"overlay_url":   overlayURL,
-			"output_width":  outputWidth,
-			"output_height": outputHeight,
-			"photo_count":   photoCount,
-			"price":         price,
-			"active":        active,
-			"created_at":    createdAt,
-		})
+		utils.Success(c, template)
 	}
 }
 
@@ -400,12 +346,16 @@ func UpdateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		query += strings.Join(updates, ", ") + " WHERE id = $" + string(rune('0'+argIdx))
-		args = append(args, id)
+		query += strings.Join(updates, ", ") + fmt.Sprintf(" WHERE id = $%d AND ($%d::uuid IS NULL OR merchant_id = $%d)", argIdx, argIdx+1, argIdx+1)
+		args = append(args, id, tenant(c))
 
-		_, err := db.Exec(context.Background(), query, args...)
+		result, err := db.Exec(context.Background(), query, args...)
 		if err != nil {
 			utils.Error(c, 500, "failed to update template")
+			return
+		}
+		if result.RowsAffected() == 0 {
+			utils.Error(c, 404, "template not found")
 			return
 		}
 
@@ -414,15 +364,5 @@ func UpdateTemplate(db *pgxpool.Pool) gin.HandlerFunc {
 }
 
 func DeleteTemplate(db *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		id := c.Param("id")
-
-		_, err := db.Exec(context.Background(), "DELETE FROM templates WHERE id = $1", id)
-		if err != nil {
-			utils.Error(c, 500, "failed to delete template")
-			return
-		}
-
-		utils.Message(c, "template deleted")
-	}
+	return deleteOwned(db, "template", "DELETE FROM templates WHERE id = $1 AND ($2::uuid IS NULL OR merchant_id = $2)")
 }
