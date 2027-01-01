@@ -64,6 +64,19 @@ Authenticated endpoints require `Authorization: Bearer <token>`.
 | POST | `/api/upload` | yes | 100/min anon, 1000/min authed | `handlers.UploadFile` |
 | GET | `/health` | no | 100/min anon, 1000/min authed | `func` |
 
+## Who sees what
+- Merchant routes (campaigns, templates, devices, sessions, print jobs) only reach rows of the caller's merchant.
+  An id of another merchant answers 404, as does a `campaign_id` or `current_campaign_id` of another merchant in a body.
+  A super admin reaches every row, and picks the merchant of a list with `?merchant_id=`.
+- Booth and customer routes need no login. Whoever knows the session id or the device token may use them.
+
+## Limits and checks
+- `POST /api/sessions/:id/send-email` and `/resend-email`: at most 5 attempts per session and 10 per address in
+  24 hours, failed ones included, then 429. An invalid address answers 400.
+- `POST /api/sessions/:id/finalize`: 500 when one of the photos cannot be read. The session then stays unfinished.
+- `POST /api/sessions/:id/capture`: 404 for an unknown session.
+- `POST /api/upload`: `bucket` is `assets` (default), `branding` or `templates`, anything else answers 400.
+
 ## Errors
 Errors are JSON. The target shape (constitution 2.2) is:
 ```json

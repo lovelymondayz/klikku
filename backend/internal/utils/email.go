@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -86,7 +88,8 @@ func (b *BrevoEmail) SendEmail(toEmail, toName, subject, htmlContent string) err
 	return fmt.Errorf("brevo API error (status %d): %s", resp.StatusCode, string(body))
 }
 
-// GenerateBrandedEmail creates the HTML email content for photobooth delivery
+// GenerateBrandedEmail creates the HTML email content for photobooth delivery.
+// Merchants choose their name and logo, so both are escaped.
 func GenerateBrandedEmail(merchantName, logoURL, finalImageURL, downloadURL string) string {
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html>
@@ -124,12 +127,12 @@ func GenerateBrandedEmail(merchantName, logoURL, finalImageURL, downloadURL stri
 		</tr>
 	</table>
 </body>
-</html>`, logoImgTag(logoURL), merchantName, finalImageURL, downloadURL)
+</html>`, logoImgTag(logoURL), html.EscapeString(merchantName), html.EscapeString(finalImageURL), html.EscapeString(downloadURL))
 }
 
 func logoImgTag(logoURL string) string {
-	if logoURL == "" {
+	if u, err := url.Parse(logoURL); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return ""
 	}
-	return fmt.Sprintf(`<img src="%s" alt="Logo" style="width:80px; height:80px; object-fit:contain; border-radius:16px; margin-bottom:20px;">`, logoURL)
+	return fmt.Sprintf(`<img src="%s" alt="Logo" style="width:80px; height:80px; object-fit:contain; border-radius:16px; margin-bottom:20px;">`, html.EscapeString(logoURL))
 }

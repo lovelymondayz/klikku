@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
-	"path/filepath"
+	"net/mail"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -17,6 +17,45 @@ import (
 	"klikku/internal/storage"
 	"klikku/internal/utils"
 )
+
+const (
+	maxMailsPerSession = 5
+	maxMailsPerAddress = 10
+)
+
+var errMailLimit = errors.New("mail limit reached")
+
+// reserveDelivery records an attempt before anything is sent, so parallel requests cannot pass the limits
+// together. Failed attempts count too: the booth needs no login, and a loop of failures also costs mail calls.
+func reserveDelivery(db *pgxpool.Pool, sessionID, email string) (string, error) {
+	ctx := context.Background()
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('email_deliveries'))"); err != nil {
+		return "", err
+	}
+	var forSession, forAddress int
+	err = tx.QueryRow(ctx, `
+		SELECT (SELECT COUNT(*) FROM email_deliveries WHERE session_id = $1 AND created_at > NOW() - INTERVAL '24 hours'),
+		       (SELECT COUNT(*) FROM email_deliveries WHERE LOWER(email) = LOWER($2) AND created_at > NOW() - INTERVAL '24 hours')`,
+		sessionID, email).Scan(&forSession, &forAddress)
+	if err != nil {
+		return "", err
+	}
+	if forSession >= maxMailsPerSession || forAddress >= maxMailsPerAddress {
+		return "", errMailLimit
+	}
+	var id string
+	if err := tx.QueryRow(ctx, "INSERT INTO email_deliveries (session_id, email, status) VALUES ($1, $2, 'QUEUED') RETURNING id",
+		sessionID, email).Scan(&id); err != nil {
+		return "", err
+	}
+	return id, tx.Commit(ctx)
+}
 
 func SendEmailDelivery(db *pgxpool.Pool, store storage.Storage, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -39,33 +78,55 @@ func SendEmailDelivery(db *pgxpool.Pool, store storage.Storage, cfg *config.Conf
 			return
 		}
 
-		if customerEmail == "" {
+		fromBody := customerEmail == ""
+		if fromBody {
 			var req struct {
 				Email string `json:"email"`
 			}
-			if err := c.ShouldBindJSON(&req); err == nil && req.Email != "" {
-				customerEmail = req.Email
-				db.Exec(context.Background(), "UPDATE photobooth_sessions SET email = $1 WHERE id = $2", customerEmail, sessionID)
-			} else {
+			_ = c.ShouldBindJSON(&req)
+			customerEmail = strings.TrimSpace(req.Email)
+			if customerEmail == "" {
 				utils.Error(c, 400, "customer email required")
 				return
 			}
 		}
+		// ParseAddress also takes "Name <address>", which must not reach the mail service as an address.
+		if parsed, err := mail.ParseAddress(customerEmail); err != nil || parsed.Address != customerEmail || len(customerEmail) > 255 {
+			utils.Error(c, 400, "invalid email address")
+			return
+		}
 
-		finalData, err := store.Download("finals", finalImageURL)
+		deliveryID, err := reserveDelivery(db, sessionID, customerEmail)
+		if errors.Is(err, errMailLimit) {
+			utils.Error(c, 429, "too many emails for this session or address, try again tomorrow")
+			return
+		}
 		if err != nil {
+			log.Printf("Failed to reserve an email delivery: %v", err)
+			utils.Error(c, 500, "failed to send email")
+			return
+		}
+		sent := false
+		defer func() {
+			query := "UPDATE email_deliveries SET status = 'FAILED' WHERE id = $1"
+			if sent {
+				query = "UPDATE email_deliveries SET status = 'SENT', sent_at = NOW() WHERE id = $1"
+			}
+			if _, err := db.Exec(context.Background(), query, deliveryID); err != nil {
+				log.Printf("Failed to record email delivery: %v", err)
+			}
+		}()
+
+		if fromBody {
+			if _, err := db.Exec(context.Background(), "UPDATE photobooth_sessions SET email = $1 WHERE id = $2", customerEmail, sessionID); err != nil {
+				log.Printf("Failed to store the email of session %s: %v", sessionID, err)
+			}
+		}
+
+		if _, err := store.Download("finals", finalImageURL); err != nil {
 			utils.Error(c, 500, "failed to load final image")
 			return
 		}
-
-		tempDir := filepath.Join(os.TempDir(), "klikku", "email")
-		os.MkdirAll(tempDir, 0755)
-		tempPath := filepath.Join(tempDir, sessionID+"_final.jpg")
-		if err := os.WriteFile(tempPath, finalData, 0644); err != nil {
-			utils.Error(c, 500, "failed to save temp image")
-			return
-		}
-		defer os.Remove(tempPath)
 
 		downloadURL := fmt.Sprintf("%s/api/download/%s", "https://klikku.arjism.com", sessionID)
 		htmlContent := utils.GenerateBrandedEmail(merchantName, merchantLogo, downloadURL, downloadURL)
@@ -74,19 +135,10 @@ func SendEmailDelivery(db *pgxpool.Pool, store storage.Storage, cfg *config.Conf
 		err = brevo.SendEmail(customerEmail, "", "Your photobooth memory is ready!", htmlContent)
 		if err != nil {
 			log.Printf("Email send failed: %v", err)
-			db.Exec(context.Background(),
-				"INSERT INTO email_deliveries (session_id, email, status) VALUES ($1, $2, 'FAILED')",
-				sessionID, customerEmail)
 			utils.Error(c, 500, "failed to send email")
 			return
 		}
-
-		_, err = db.Exec(context.Background(),
-			"INSERT INTO email_deliveries (session_id, email, status, sent_at) VALUES ($1, $2, 'SENT', NOW())",
-			sessionID, customerEmail)
-		if err != nil {
-			log.Printf("Failed to record email delivery: %v", err)
-		}
+		sent = true
 
 		utils.Message(c, "email sent successfully")
 	}

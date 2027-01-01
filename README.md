@@ -70,6 +70,11 @@ docker compose up -d --build
 cd backend
 go run .
 
+# Backend tests against a throwaway PostgreSQL (without TEST_DB_PORT they are skipped)
+docker run -d --rm --name klikku-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=klikku -p 127.0.0.1:5499:5432 postgres:16-alpine
+TEST_DB_PORT=5499 go test ./...
+docker rm -f klikku-test
+
 # Frontend only
 cd frontend
 npm install
