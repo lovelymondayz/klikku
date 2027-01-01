@@ -105,6 +105,14 @@ func CapturePhoto(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		sessionID := c.Param("id")
 
+		// The id becomes part of the file name, so nothing is stored for an unknown session.
+		var known bool
+		if err := db.QueryRow(context.Background(),
+			"SELECT EXISTS(SELECT 1 FROM photobooth_sessions WHERE id = $1)", sessionID).Scan(&known); err != nil || !known {
+			utils.Error(c, 404, "session not found")
+			return
+		}
+
 		form, err := c.MultipartForm()
 		if err != nil {
 			utils.Error(c, 400, "invalid form data")
@@ -550,6 +558,9 @@ func GetAnalyticsOverview(db *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
+// uploadBuckets leaves out originals and finals, which hold customer photos.
+var uploadBuckets = map[string]bool{"assets": true, "branding": true, "templates": true}
+
 func UploadFile(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		file, err := c.FormFile("file")
@@ -571,9 +582,11 @@ func UploadFile(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 			return
 		}
 
-		bucket := c.PostForm("bucket")
-		if bucket == "" {
-			bucket = "assets"
+		// The bucket becomes a directory on local storage, so only known names are accepted.
+		bucket := c.DefaultPostForm("bucket", "assets")
+		if !uploadBuckets[bucket] {
+			utils.Error(c, 400, "unknown bucket")
+			return
 		}
 		objectName := uuid.New().String() + "_" + file.Filename
 
@@ -611,13 +624,10 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 			utils.Error(c, 500, "failed to fetch photos")
 			return
 		}
-		defer rows.Close()
-
-		var photoURLs []string
-		for rows.Next() {
-			var url string
-			rows.Scan(&url)
-			photoURLs = append(photoURLs, url)
+		photoURLs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			utils.Error(c, 500, "failed to fetch photos")
+			return
 		}
 
 		if len(photoURLs) == 0 {
@@ -625,30 +635,27 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 			return
 		}
 
-		var photoPaths []string
-		tempDir := filepath.Join(os.TempDir(), "klikku", sessionID)
-		os.MkdirAll(tempDir, 0755)
-
-		for i, url := range photoURLs {
-			data, err := store.Download("originals", url)
-			if err != nil {
-				log.Printf("Failed to download photo %s: %v", url, err)
-				continue
-			}
-
-			ext := filepath.Ext(url)
-			if ext == "" {
-				ext = ".jpg"
-			}
-			tempPath := filepath.Join(tempDir, fmt.Sprintf("photo_%d%s", i, ext))
-			if err := os.WriteFile(tempPath, data, 0644); err == nil {
-				photoPaths = append(photoPaths, tempPath)
-			}
-		}
-
-		if len(photoPaths) == 0 {
-			utils.Error(c, 500, "failed to download photos")
+		tempDir, err := os.MkdirTemp("", "klikku-")
+		if err != nil {
+			utils.Error(c, 500, "failed to prepare photos")
 			return
+		}
+		defer os.RemoveAll(tempDir)
+
+		// One missing photo fails the request: the customer would otherwise get an incomplete picture as finished.
+		var photoPaths []string
+		for i, url := range photoURLs {
+			tempPath := filepath.Join(tempDir, fmt.Sprintf("photo_%d", i))
+			data, err := store.Download("originals", url)
+			if err == nil {
+				err = os.WriteFile(tempPath, data, 0600)
+			}
+			if err != nil {
+				log.Printf("Failed to load photo %d of session %s: %v", i, sessionID, err)
+				utils.Error(c, 500, "failed to load photos")
+				return
+			}
+			photoPaths = append(photoPaths, tempPath)
 		}
 
 		var layoutConfig map[string]interface{}
@@ -665,8 +672,9 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 		finalPath := filepath.Join(tempDir, "final.jpg")
 
 		if err := utils.ComposePhotos(photoPaths, layoutConfig, finalPath); err != nil {
-			log.Printf("Compose failed: %v", err)
-			finalPath = photoPaths[0]
+			log.Printf("Compose failed for session %s: %v", sessionID, err)
+			utils.Error(c, 500, "failed to compose photos")
+			return
 		}
 
 		finalData, err := os.ReadFile(finalPath)
@@ -688,8 +696,6 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 			utils.Error(c, 500, "failed to update session")
 			return
 		}
-
-		os.RemoveAll(tempDir)
 
 		utils.Success(c, gin.H{
 			"session_id":      sessionID,
