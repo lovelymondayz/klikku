@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/jpeg"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"golang.org/x/image/draw"
 )
 
 // ComposePhotos creates a final composed image from multiple photos
-// Uses ImageMagick for production quality, falls back to Go image package
 func ComposePhotos(photoPaths []string, layoutConfig map[string]interface{}, outputPath string) error {
 	if len(photoPaths) == 0 {
 		return fmt.Errorf("no photos to compose")
@@ -31,85 +31,35 @@ func ComposePhotos(photoPaths []string, layoutConfig map[string]interface{}, out
 		outputHeight = int(h)
 	}
 
-	// Try ImageMagick first
-	if err := composeWithImageMagick(photoPaths, outputWidth, outputHeight, outputPath); err == nil {
-		return nil
-	}
-
-	// Fallback to Go image package
-	return composeWithGoImage(photoPaths, outputWidth, outputHeight, outputPath)
+	return composeGrid(photoPaths, outputWidth, outputHeight, outputPath)
 }
 
-func composeWithImageMagick(photoPaths []string, width, height int, outputPath string) error {
-	// Use ImageMagick montage command
-	args := []string{}
-	for _, p := range photoPaths {
-		args = append(args, p)
-	}
-
-	args = append(args,
-		"-geometry", fmt.Sprintf("%dx%d+10+10", width/len(photoPaths)-20, height/len(photoPaths)-20),
-		"-tile", fmt.Sprintf("%dx1", len(photoPaths)),
-		"-background", "white",
-		"-gravity", "center",
-		outputPath,
-	)
-
-	cmd := exec.Command("montage", args...)
-	cmd.Env = append(os.Environ(),
-		"MAGICK_THREAD_LIMIT=2",
-	)
-
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("montage failed: %v, output: %s", err, string(output))
-	}
-
-	return nil
-}
-
-func composeWithGoImage(photoPaths []string, width, height int, outputPath string) error {
+// composeGrid places every photo in one column, or in two from four photos on, cropped to fill its cell.
+func composeGrid(photoPaths []string, width, height int, outputPath string) error {
 	// Create canvas
 	canvas := image.NewRGBA(image.Rect(0, 0, width, height))
 	white := color.RGBA{255, 255, 255, 255}
 	draw.Draw(canvas, canvas.Bounds(), &image.Uniform{C: white}, image.Point{}, draw.Src)
 
-	// Just paste images at fixed positions
 	cols := 1
-	rows := len(photoPaths)
 	if len(photoPaths) >= 4 {
 		cols = 2
-		rows = 2
 	}
+	rows := (len(photoPaths) + cols - 1) / cols
 
 	cellWidth := width / cols
 	cellHeight := height / rows
 	padding := 20
 
 	for i, path := range photoPaths {
-		if i >= cols*rows {
-			break
-		}
-
-		file, err := os.Open(path)
+		img, err := decodeImage(path)
 		if err != nil {
-			continue
+			return fmt.Errorf("photo %d: %w", i, err)
 		}
-
-		img, _, err := image.Decode(file)
-		file.Close()
-		if err != nil {
-			continue
-		}
-
-		col := i % cols
-		row := i / cols
-		x := col*cellWidth + padding
-		y := row*cellHeight + padding
-
-		// Simple draw (no scaling)
-		drawBounds := image.Rect(x, y, x+cellWidth-2*padding, y+cellHeight-2*padding)
-		draw.Draw(canvas, drawBounds, img, img.Bounds().Min, draw.Over)
+		x := (i%cols)*cellWidth + padding
+		y := (i/cols)*cellHeight + padding
+		cell := image.Rect(x, y, x+cellWidth-2*padding, y+cellHeight-2*padding)
+		draw.CatmullRom.Scale(canvas, cell, img, cropToFill(img.Bounds(), cell), draw.Src, nil)
 	}
 
 	outFile, err := os.Create(outputPath)
@@ -119,6 +69,30 @@ func composeWithGoImage(photoPaths []string, width, height int, outputPath strin
 	defer outFile.Close()
 
 	return jpeg.Encode(outFile, canvas, &jpeg.Options{Quality: 90})
+}
+
+func decodeImage(path string) (image.Image, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	img, _, err := image.Decode(file)
+	return img, err
+}
+
+// cropToFill returns the largest centred part of src with the proportions of dst.
+func cropToFill(src, dst image.Rectangle) image.Rectangle {
+	w, h := src.Dx(), src.Dy()
+	if w*dst.Dy() > h*dst.Dx() {
+		w = h * dst.Dx() / dst.Dy()
+	} else {
+		h = w * dst.Dy() / dst.Dx()
+	}
+	x := src.Min.X + (src.Dx()-w)/2
+	y := src.Min.Y + (src.Dy()-h)/2
+	return image.Rect(x, y, x+w, y+h)
 }
 
 // ResizeImage resizes an image to the specified dimensions
