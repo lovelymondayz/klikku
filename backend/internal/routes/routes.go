@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"log"
+
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"klikku/internal/config"
@@ -9,7 +11,15 @@ import (
 	"klikku/internal/storage"
 )
 
+// trustedProxies are the private networks nginx and the tunnel connect from. Only their
+// X-Forwarded-For entries count, so a client cannot choose its own address and dodge the rate limits.
+var trustedProxies = []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+
 func Setup(app *gin.Engine, db *pgxpool.Pool, store storage.Storage, cfg *config.Config) {
+	if err := app.SetTrustedProxies(trustedProxies); err != nil {
+		log.Fatalf("trusted proxies: %v", err)
+	}
+
 	api := app.Group("/api")
 
 	// Public routes
