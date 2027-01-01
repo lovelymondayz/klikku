@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime/multipart"
 	"os"
 	"path/filepath"
 	"time"
@@ -42,7 +43,7 @@ func GetAttractScreen(db *pgxpool.Pool) gin.HandlerFunc {
 		var deviceName, currentCampaignID string
 
 		err := db.QueryRow(context.Background(), `
-			SELECT m.id, m.business_name, m.logo_url, m.primary_color, m.welcome_message, d.name, d.current_campaign_id
+			SELECT m.id, m.business_name, COALESCE(m.logo_url, ''), COALESCE(m.primary_color, ''), COALESCE(m.welcome_message, ''), d.name, COALESCE(d.current_campaign_id::text, '')
 			FROM devices d
 			JOIN merchants m ON m.id = d.merchant_id
 			WHERE d.device_token = $1
@@ -77,7 +78,7 @@ func CreateSession(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var campaignID string
+		var campaignID *string
 		err = db.QueryRow(context.Background(),
 			"SELECT current_campaign_id FROM devices WHERE id = $1",
 			deviceID).Scan(&campaignID)
@@ -115,31 +116,26 @@ func CapturePhoto(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 			return
 		}
 
+		// Store every photo before recording any, so a failed upload can be retried without duplicates.
 		var photoURLs []string
 		for i, file := range files {
-			f, err := file.Open()
+			key, err := storePhoto(store, file, fmt.Sprintf("%s/original_%d.jpg", sessionID, i))
 			if err != nil {
-				continue
+				log.Printf("Failed to store photo %d of session %s: %v", i, sessionID, err)
+				utils.Error(c, 500, "failed to store photos")
+				return
 			}
+			photoURLs = append(photoURLs, key)
+		}
 
-			data, err := io.ReadAll(f)
-			f.Close()
-			if err != nil {
-				continue
-			}
-
-			objectName := sessionID + "/original_" + string(rune('0'+i)) + ".jpg"
-			err = store.Upload("originals", objectName, data, "image/jpeg")
-			if err != nil {
-				continue
-			}
-
-			photoID := uuid.New().String()
-			_, err = db.Exec(context.Background(),
+		for i, key := range photoURLs {
+			_, err := db.Exec(context.Background(),
 				"INSERT INTO photos (id, session_id, original_url, position) VALUES ($1, $2, $3, $4)",
-				photoID, sessionID, objectName, i)
-			if err == nil {
-				photoURLs = append(photoURLs, objectName)
+				uuid.New().String(), sessionID, key, i)
+			if err != nil {
+				log.Printf("Failed to record photo %d of session %s: %v", i, sessionID, err)
+				utils.Error(c, 500, "failed to save photos")
+				return
 			}
 		}
 
@@ -155,13 +151,27 @@ func CapturePhoto(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 	}
 }
 
+func storePhoto(store storage.Storage, file *multipart.FileHeader, name string) (string, error) {
+	f, err := file.Open()
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return "", err
+	}
+	return store.Upload("originals", name, data, "image/jpeg")
+}
+
 func GetSession(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		sessionID := c.Param("id")
 
 		var finalImageURL, status string
 		err := db.QueryRow(context.Background(),
-			"SELECT final_image_url, status FROM photobooth_sessions WHERE id = $1",
+			"SELECT COALESCE(final_image_url, ''), status FROM photobooth_sessions WHERE id = $1",
 			sessionID).Scan(&finalImageURL, &status)
 		if err != nil {
 			utils.Error(c, 404, "session not found")
@@ -182,7 +192,7 @@ func DownloadSession(db *pgxpool.Pool) gin.HandlerFunc {
 
 		var finalImageURL string
 		err := db.QueryRow(context.Background(),
-			"SELECT final_image_url FROM photobooth_sessions WHERE id = $1",
+			"SELECT COALESCE(final_image_url, '') FROM photobooth_sessions WHERE id = $1",
 			sessionID).Scan(&finalImageURL)
 		if err != nil {
 			utils.Error(c, 404, "session not found")
@@ -202,7 +212,7 @@ func ListSessions(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		rows, err := db.Query(context.Background(),
-			`SELECT id, merchant_id, device_id, campaign_id, template_id, status, payment_status, email, final_image_url, created_at, completed_at 
+			`SELECT id, merchant_id, COALESCE(device_id::text, ''), COALESCE(campaign_id::text, ''), COALESCE(template_id::text, ''), status, payment_status, COALESCE(email, ''), COALESCE(final_image_url, ''), created_at, completed_at
 			 FROM photobooth_sessions WHERE merchant_id = $1 ORDER BY created_at DESC LIMIT 50`,
 			merchantID)
 		if err != nil {
@@ -250,7 +260,7 @@ func GetSessionDetail(db *pgxpool.Pool) gin.HandlerFunc {
 		var completedAt *time.Time
 
 		err := db.QueryRow(context.Background(),
-			`SELECT id, merchant_id, device_id, campaign_id, template_id, status, payment_status, email, final_image_url, created_at, completed_at 
+			`SELECT id, merchant_id, COALESCE(device_id::text, ''), COALESCE(campaign_id::text, ''), COALESCE(template_id::text, ''), status, payment_status, COALESCE(email, ''), COALESCE(final_image_url, ''), created_at, completed_at
 			 FROM photobooth_sessions WHERE id = $1`, id).Scan(
 			&id, &mID, &deviceID, &campaignID, &templateID, &status, &paymentStatus, &email, &finalImageURL, &createdAt, &completedAt)
 		if err != nil {
@@ -273,7 +283,7 @@ func GetSessionDetail(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		rows, err := db.Query(context.Background(),
-			"SELECT id, original_url, processed_url, final_url, position FROM photos WHERE session_id = $1 ORDER BY position",
+			"SELECT id, original_url, COALESCE(processed_url, ''), COALESCE(final_url, ''), position FROM photos WHERE session_id = $1 ORDER BY position",
 			id)
 		if err != nil {
 			utils.Error(c, 500, "failed to fetch photos")
@@ -620,14 +630,14 @@ func UploadFile(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 		}
 		objectName := uuid.New().String() + "_" + file.Filename
 
-		err = store.Upload(bucket, objectName, data, file.Header.Get("Content-Type"))
+		key, err := store.Upload(bucket, objectName, data, file.Header.Get("Content-Type"))
 		if err != nil {
 			utils.Error(c, 500, "failed to upload file")
 			return
 		}
 
 		utils.Success(c, gin.H{
-			"url":      objectName,
+			"url":      key,
 			"bucket":   bucket,
 			"filename": file.Filename,
 		})
@@ -640,7 +650,7 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 
 		var merchantID, templateID string
 		err := db.QueryRow(context.Background(),
-			"SELECT merchant_id, template_id FROM photobooth_sessions WHERE id = $1",
+			"SELECT merchant_id, COALESCE(template_id::text, '') FROM photobooth_sessions WHERE id = $1",
 			sessionID).Scan(&merchantID, &templateID)
 		if err != nil {
 			utils.Error(c, 404, "session not found")
@@ -718,7 +728,7 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 			return
 		}
 
-		err = store.Upload("finals", finalName, finalData, "image/jpeg")
+		finalKey, err := store.Upload("finals", finalName, finalData, "image/jpeg")
 		if err != nil {
 			utils.Error(c, 500, "failed to save final image")
 			return
@@ -726,7 +736,7 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 
 		_, err = db.Exec(context.Background(),
 			"UPDATE photobooth_sessions SET status = 'COMPLETED', final_image_url = $1, completed_at = NOW() WHERE id = $2",
-			finalName, sessionID)
+			finalKey, sessionID)
 		if err != nil {
 			utils.Error(c, 500, "failed to update session")
 			return
@@ -736,7 +746,7 @@ func FinalizeSession(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 
 		utils.Success(c, gin.H{
 			"session_id":      sessionID,
-			"final_image_url": finalName,
+			"final_image_url": finalKey,
 			"download_url":    "/api/download/" + sessionID,
 		})
 	}
@@ -748,7 +758,7 @@ func DownloadFinal(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
 
 		var finalImageURL string
 		err := db.QueryRow(context.Background(),
-			"SELECT final_image_url FROM photobooth_sessions WHERE id = $1",
+			"SELECT COALESCE(final_image_url, '') FROM photobooth_sessions WHERE id = $1",
 			sessionID).Scan(&finalImageURL)
 		if err != nil {
 			utils.Error(c, 404, "session not found")

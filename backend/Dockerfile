@@ -14,6 +14,7 @@ RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 1000 klikku
 WORKDIR /app
 COPY --from=builder /app/server .
 COPY migrations/ ./migrations/
+RUN mkdir -p storage && chown klikku storage
 
 USER klikku
 

@@ -30,8 +30,8 @@ func Setup(app *gin.Engine, db *pgxpool.Pool, store storage.Storage, cfg *config
 	api.GET("/download/:id/secure", handlers.ValidateDownloadToken(db, store))
 	api.POST("/sessions/:id/generate-link", handlers.GenerateSecureDownloadURL(db))
 	api.POST("/sessions/:id/auto-print", handlers.AutoPrintJob(db, store))
-	api.POST("/sessions/:id/send-email", handlers.SendEmailDelivery(db, store))
-	api.POST("/sessions/:id/resend-email", handlers.ResendEmail(db, store))
+	api.POST("/sessions/:id/send-email", handlers.SendEmailDelivery(db, store, cfg))
+	api.POST("/sessions/:id/resend-email", handlers.ResendEmail(db, store, cfg))
 
 	// Protected routes
 	auth := api.Group("/")

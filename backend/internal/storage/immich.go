@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -26,7 +27,7 @@ func NewImmich(apiKey, baseURL string) *Immich {
 	}
 }
 
-func (i *Immich) Upload(bucket, objectName string, data []byte, contentType string) error {
+func (i *Immich) Upload(bucket, objectName string, data []byte, contentType string) (string, error) {
 	url := fmt.Sprintf("%s/api/assets", i.baseURL)
 
 	var buf bytes.Buffer
@@ -34,10 +35,10 @@ func (i *Immich) Upload(bucket, objectName string, data []byte, contentType stri
 
 	part, err := writer.CreateFormFile("assetData", filepath.Base(objectName))
 	if err != nil {
-		return fmt.Errorf("create form file: %w", err)
+		return "", fmt.Errorf("create form file: %w", err)
 	}
 	if _, err := part.Write(data); err != nil {
-		return fmt.Errorf("write data: %w", err)
+		return "", fmt.Errorf("write data: %w", err)
 	}
 
 	writer.WriteField("deviceAssetId", objectName)
@@ -50,7 +51,7 @@ func (i *Immich) Upload(bucket, objectName string, data []byte, contentType stri
 
 	req, err := http.NewRequest("POST", url, &buf)
 	if err != nil {
-		return fmt.Errorf("create request: %w", err)
+		return "", fmt.Errorf("create request: %w", err)
 	}
 
 	req.Header.Set("x-api-key", i.apiKey)
@@ -58,17 +59,23 @@ func (i *Immich) Upload(bucket, objectName string, data []byte, contentType stri
 
 	resp, err := i.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("upload to immich: %w", err)
+		return "", fmt.Errorf("upload to immich: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(resp.Body)
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("immich upload failed (status %d): %s", resp.StatusCode, string(body))
+		return "", fmt.Errorf("immich upload failed (status %d): %s", resp.StatusCode, string(body))
 	}
 
-	return nil
+	var asset struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(body, &asset); err != nil || asset.ID == "" {
+		return "", fmt.Errorf("immich upload returned no asset id")
+	}
+	return asset.ID, nil
 }
 
 func (i *Immich) Download(bucket, objectName string) ([]byte, error) {

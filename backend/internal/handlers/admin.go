@@ -133,7 +133,7 @@ func AdminDeleteMerchant(db *pgxpool.Pool) gin.HandlerFunc {
 func AdminListAllSessions(db *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rows, err := db.Query(context.Background(),
-			`SELECT s.id, s.merchant_id, s.status, s.payment_status, s.email, s.created_at, m.business_name 
+			`SELECT s.id, s.merchant_id, s.status, s.payment_status, COALESCE(s.email, ''), s.created_at, m.business_name 
 			 FROM photobooth_sessions s
 			 JOIN merchants m ON m.id = s.merchant_id
 			 ORDER BY s.created_at DESC LIMIT 100`)

@@ -11,17 +11,18 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"klikku/internal/config"
 	"klikku/internal/storage"
 	"klikku/internal/utils"
 )
 
-func SendEmailDelivery(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
+func SendEmailDelivery(db *pgxpool.Pool, store storage.Storage, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		sessionID := c.Param("id")
 
 		var finalImageURL, customerEmail, merchantName, merchantLogo string
 		err := db.QueryRow(context.Background(), `
-			SELECT s.final_image_url, s.email, m.business_name, m.logo_url
+			SELECT COALESCE(s.final_image_url, ''), COALESCE(s.email, ''), m.business_name, COALESCE(m.logo_url, '')
 			FROM photobooth_sessions s
 			JOIN merchants m ON m.id = s.merchant_id
 			WHERE s.id = $1
@@ -67,7 +68,7 @@ func SendEmailDelivery(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc 
 		downloadURL := fmt.Sprintf("%s/api/download/%s", "https://klikku.arjism.com", sessionID)
 		htmlContent := utils.GenerateBrandedEmail(merchantName, merchantLogo, downloadURL, downloadURL)
 
-		brevo := utils.NewBrevoEmail("", "", "")
+		brevo := utils.NewBrevoEmail(cfg.BrevoAPIKey, cfg.BrevoSender, cfg.BrevoSenderEmail)
 		err = brevo.SendEmail(customerEmail, "", "Your photobooth memory is ready!", htmlContent)
 		if err != nil {
 			log.Printf("Email send failed: %v", err)
@@ -89,9 +90,9 @@ func SendEmailDelivery(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc 
 	}
 }
 
-func ResendEmail(db *pgxpool.Pool, store storage.Storage) gin.HandlerFunc {
+func ResendEmail(db *pgxpool.Pool, store storage.Storage, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		SendEmailDelivery(db, store)(c)
+		SendEmailDelivery(db, store, cfg)(c)
 	}
 }
 
@@ -354,7 +355,7 @@ func GenerateSecureDownloadURL(db *pgxpool.Pool) gin.HandlerFunc {
 
 		var finalImageURL string
 		err := db.QueryRow(context.Background(),
-			"SELECT final_image_url FROM photobooth_sessions WHERE id = $1",
+			"SELECT COALESCE(final_image_url, '') FROM photobooth_sessions WHERE id = $1",
 			sessionID).Scan(&finalImageURL)
 		if err != nil {
 			utils.Error(c, 404, "session not found")
@@ -411,7 +412,7 @@ func ValidateDownloadToken(db *pgxpool.Pool, store storage.Storage) gin.HandlerF
 
 		var finalImageURL string
 		err = db.QueryRow(context.Background(),
-			"SELECT final_image_url FROM photobooth_sessions WHERE id = $1",
+			"SELECT COALESCE(final_image_url, '') FROM photobooth_sessions WHERE id = $1",
 			sessionID).Scan(&finalImageURL)
 		if err != nil {
 			utils.Error(c, 404, "session not found")

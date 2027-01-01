@@ -21,19 +21,16 @@ func NewStorage(basePath string) (*Storage, error) {
 	return &Storage{basePath: basePath}, nil
 }
 
-// Upload saves data to storage
-func (s *Storage) Upload(bucket, objectName string, data []byte, contentType string) error {
-	dir := filepath.Join(s.basePath, bucket)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("create bucket dir: %w", err)
+// Upload saves data to storage and returns objectName as its key
+func (s *Storage) Upload(bucket, objectName string, data []byte, contentType string) (string, error) {
+	path := filepath.Join(s.basePath, bucket, objectName)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return "", fmt.Errorf("create bucket dir: %w", err)
 	}
-
-	path := filepath.Join(dir, objectName)
 	if err := os.WriteFile(path, data, 0644); err != nil {
-		return fmt.Errorf("write file: %w", err)
+		return "", fmt.Errorf("write file: %w", err)
 	}
-
-	return nil
+	return objectName, nil
 }
 
 // Download reads data from storage
