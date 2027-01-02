@@ -36,7 +36,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${BACKEND_PORT:-8083}:8083"
+      - "127.0.0.1:${BACKEND_PORT:-8083}:8083"
     volumes:
       - storage_data:/app/storage
     healthcheck:
@@ -56,6 +56,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: klikku-frontend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
     depends_on:
       - backend
